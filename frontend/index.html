@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mus — Your Active Learning Companion</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ONBOARDING / SIGN UP -->
+  <section id="onboarding-view" class="onboarding-screen">
+    <div class="onboarding-card">
+      <div class="brand-row">
+        <svg class="mus-mascot" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+          <circle cx="18" cy="20" r="10" fill="#ffffff" stroke="#33211c" stroke-width="2.5" />
+          <circle cx="18" cy="20" r="5" fill="#f5eec3" />
+          <circle cx="46" cy="20" r="10" fill="#ffffff" stroke="#33211c" stroke-width="2.5" />
+          <circle cx="46" cy="20" r="5" fill="#f5eec3" />
+          <ellipse cx="32" cy="36" rx="18" ry="15" fill="#ffffff" stroke="#33211c" stroke-width="2.5" />
+          <circle cx="26" cy="34" r="2.3" fill="#33211c" />
+          <circle cx="38" cy="34" r="2.3" fill="#33211c" />
+          <circle cx="32" cy="39" r="2.5" fill="#ae0c3e" />
+          <path d="M14 38 L7 36 M14 42 L7 44 M50 38 L57 36 M50 42 L57 44" stroke="#33211c" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <div>
+          <div class="brand-badge">Mus · Active Learning Companion</div>
+          <h1>Set up your study space with Mus</h1>
+        </div>
+      </div>
+
+      <p class="subtitle">
+        Guided practice for real comprehension—without quick-fix shortcuts.
+      </p>
+
+      <form id="onboarding-form" class="onboarding-grid">
+        <label class="field">
+          <span>1. Which level are you at?</span>
+          <select id="onb-level">
+            <option value="university">University</option>
+            <option value="highschool">High school</option>
+            <option value="middleschool">Middle school</option>
+            <option value="unsure">Not sure yet</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>2. How are you using Mus?</span>
+          <select id="onb-usage">
+            <option value="main">Main study source</option>
+            <option value="extra">Extra tool during study sessions</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>3. How used to self-study are you?</span>
+          <select id="onb-habit">
+            <option value="struggle">I struggle to find a work rhythm that works for me</option>
+            <option value="unfamiliar">Self-taught, but I still don't understand my learning style</option>
+            <option value="confident">Completely self-taught and I know my learning style</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>4. How much time can you give your study sessions?</span>
+          <select id="onb-time">
+            <option value="10-15 min">10–15 min (tight / low-energy days)</option>
+            <option value="30-45 min" selected>30–45 min (standard session)</option>
+            <option value="60+ min">60+ min (deep / exam block)</option>
+          </select>
+        </label>
+
+        <label class="field field-full">
+          <span>5. Subjects or syllabus topics (comma-separated)</span>
+          <input
+            id="onb-subjects"
+            type="text"
+            value="Calculus, Physics, Linear Algebra"
+            placeholder="e.g., Calculus, Physics, Programming"
+          />
+        </label>
+
+        <div class="onboarding-actions field-full">
+          <button type="submit" class="btn btn-primary">Enter Mus</button>
+          <button type="button" id="quick-demo-btn" class="btn btn-ghost">Quick Demo</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-row compact">
+          <svg class="mus-mascot" viewBox="0 0 64 64" width="36" height="36" aria-hidden="true">
+            <circle cx="18" cy="20" r="10" fill="#ffffff" stroke="#33211c" stroke-width="2.5" />
+            <circle cx="18" cy="20" r="5" fill="#f5eec3" />
+            <circle cx="46" cy="20" r="10" fill="#ffffff" stroke="#33211c" stroke-width="2.5" />
+            <circle cx="46" cy="20" r="5" fill="#f5eec3" />
+            <ellipse cx="32" cy="36" rx="18" ry="15" fill="#ffffff" stroke="#33211c" stroke-width="2.5" />
+            <circle cx="26" cy="34" r="2.3" fill="#33211c" />
+            <circle cx="38" cy="34" r="2.3" fill="#33211c" />
+            <circle cx="32" cy="39" r="2.5" fill="#ae0c3e" />
+            <path d="M14 38 L7 36 M14 42 L7 44 M50 38 L57 36 M50 42 L57 44" stroke="#33211c" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <div>
+            <div class="logo">Mus</div>
+            <div class="tagline">Your active learning companion</div>
+          </div>
+        </div>
+        <span id="profile-pill" class="pill">University · 30–45 min</span>
+      </div>
+
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-btn active" data-view="chat-view">Starting Page</button>
+        <button class="nav-btn" data-view="playground-view">Playground</button>
+        <button class="nav-btn" data-view="backpack-view">Backpack</button>
+        <button class="nav-btn" data-view="roadmaps-view">Roadmaps</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="reopen-onboarding-btn" class="btn btn-small btn-ghost">Onboarding / Profile</button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <!-- STARTING PAGE -->
+      <section id="chat-view" class="view active">
+        <header class="view-header">
+          <div>
+            <h2>Study Session</h2>
+            <p class="muted">Mus guides your thinking step by step—no instant answer dumping.</p>
+          </div>
+        </header>
+
+        <div class="context-bar">
+          <div class="mini-field mood-dropdown-wrap">
+            <span>Mood (up to 2)</span>
+            <button type="button" id="mood-dropdown-btn" class="dropdown-trigger" aria-expanded="false">
+              <span id="mood-summary">Calm</span>
+              <span class="caret">▾</span>
+            </button>
+            <div id="mood-dropdown-menu" class="dropdown-menu hidden" role="group" aria-label="Select up to 2 moods"></div>
+          </div>
+
+          <label class="mini-field">
+            <span>Time / Urgency</span>
+            <select id="time-select">
+              <option value="urgent">Urgent topic</option>
+              <option value="got-time" selected>I got time</option>
+              <option value="quick-10">10-min low-energy sprint</option>
+            </select>
+          </label>
+
+          <label class="mini-field">
+            <span>Folder / Subject</span>
+            <select id="folder-select"></select>
+          </label>
+        </div>
+
+        <div id="chat-messages" class="chat-messages"></div>
+
+        <form id="chat-form" class="chat-composer">
+          <label class="attach-btn" title="Attach assignment or syllabus note">
+            <span>+ Attach</span>
+            <input id="chat-file" type="file" hidden />
+          </label>
+          <span id="attached-name" class="attached-name"></span>
+          <input
+            id="chat-input"
+            type="text"
+            placeholder="Share your step, paste a problem, or ask Mus where to start..."
+            required
+          />
+          <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+      </section>
+
+      <!-- PLAYGROUND -->
+      <section id="playground-view" class="view">
+        <header class="view-header">
+          <div>
+            <h2>Playground</h2>
+            <p class="muted">Free practice for spare moments, weekends, or exam prep.</p>
+          </div>
+          <label class="mini-field">
+            <span>Subject</span>
+            <select id="pg-subject-select"></select>
+          </label>
+        </header>
+
+        <div class="mode-toggle" role="tablist">
+          <button id="tab-light" class="mode-tab active" data-pg-mode="light">Light Mode</button>
+          <button id="tab-exam" class="mode-tab" data-pg-mode="exam">Exam Mode</button>
+        </div>
+
+        <div id="pg-options" class="cards-grid"></div>
+        <div id="pg-stage" class="stage-box"></div>
+      </section>
+
+      <!-- BACKPACK -->
+      <section id="backpack-view" class="view">
+        <header class="view-header">
+          <div>
+            <h2>Backpack</h2>
+            <p class="muted">Chats grouped by subject (notes &amp; resources coming in future iterations).</p>
+          </div>
+        </header>
+        <div id="backpack-groups" class="backpack-grid"></div>
+      </section>
+
+      <!-- ROADMAPS -->
+      <section id="roadmaps-view" class="view">
+        <header class="view-header">
+          <div>
+            <h2>Roadmaps &amp; Skill Thermometer</h2>
+            <p class="muted">Prerequisite readiness and weak-spot signals from your sessions.</p>
+          </div>
+        </header>
+
+        <div class="thermometer-card">
+          <div class="thermometer-top">
+            <strong>Overall Readiness Thermometer</strong>
+            <span id="readiness-score">64%</span>
+          </div>
+          <div class="progress-track">
+            <div id="readiness-bar" class="progress-fill" style="width: 64%;"></div>
+          </div>
+        </div>
+
+        <div id="roadmap-nodes" class="nodes-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

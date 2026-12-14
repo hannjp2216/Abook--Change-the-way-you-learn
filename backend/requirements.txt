@@ -1,0 +1,17 @@
+# Web framework & ASGI server
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+
+# File uploads & PDF parsing (Starting Page attachments / syllabus)
+python-multipart>=0.0.12
+pypdf>=5.1.0
+
+# AI SDK (Official Google GenAI SDK for Gemini API)
+google-genai>=1.0.0
+
+# Symbolic math verification (anti-hallucination layer)
+sympy>=1.13.3
+
+# Environment variables (.env for API keys)
+python-dotenv>=1.0.1

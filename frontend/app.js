@@ -1,3 +1,4 @@
+const API_BASE_URL = "http://127.0.0.1:8000";
 const MOOD_OPTIONS = ["calm", "tired", "overwhelmed", "stressed", "excited", "vigorized"];
 
 const state = {
@@ -290,14 +291,15 @@ chatFile.addEventListener("change", () => {
   attachedName.textContent = chatFile.files[0] ? chatFile.files[0].name : "";
 });
 
-chatForm.addEventListener("submit", (e) => {
+chatForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = chatInput.value.trim();
   if (!text) return;
 
   const subj = folderSelect.value;
   const moodsLabel = state.selectedMoods.join(" + ");
-  const fileLabel = chatFile.files[0] ? ` [file: ${chatFile.files[0].name}]` : "";
+  const fileObj = chatFile.files[0] || null;
+  const fileLabel = fileObj ? ` [file: ${fileObj.name}]` : "";
   const entry = `${text}${fileLabel}`;
 
   state.chatsBySubject[subj].push(entry);
@@ -307,14 +309,41 @@ chatForm.addEventListener("submit", (e) => {
   userDiv.textContent = entry;
   chatMessages.appendChild(userDiv);
 
-  const tutorDiv = document.createElement("div");
-  tutorDiv.className = "msg tutor";
-  tutorDiv.textContent = `Mus (${subj} · ${moodsLabel}): Good start. What is your first step or assumption before jumping to the answer?`;
-  chatMessages.appendChild(tutorDiv);
+  const thinkingDiv = document.createElement("div");
+  thinkingDiv.className = "msg tutor";
+  thinkingDiv.textContent = "Mus is thinking...";
+  chatMessages.appendChild(thinkingDiv);
 
   chatInput.value = "";
   chatFile.value = "";
   attachedName.textContent = "";
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  try {
+    const formData = new FormData();
+    formData.append("message", text);
+    formData.append("subject", subj);
+    formData.append("moods", state.selectedMoods.join(","));
+    formData.append("time_mode", timeSelect.value);
+    if (fileObj) {
+      formData.append("file", fileObj);
+    }
+
+    const res = await fetch(`${API_BASE_URL}/api/session`, {
+      method: "POST",
+      body: formData
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    thinkingDiv.textContent = data.reply;
+  } catch {
+    thinkingDiv.textContent = `Mus (${subj} · ${moodsLabel}): Good start. What is your first step or assumption before jumping to the answer?`;
+  }
+
   chatMessages.scrollTop = chatMessages.scrollHeight;
 });
 

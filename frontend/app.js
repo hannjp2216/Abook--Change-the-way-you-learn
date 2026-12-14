@@ -94,6 +94,30 @@ function formatMoodLabel(mood) {
   return mood.charAt(0).toUpperCase() + mood.slice(1);
 }
 
+function escapeHtml(str) {
+  return str
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function formatTutorHtml(rawText) {
+  const safe = escapeHtml(rawText || "");
+  const withBold = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  return withBold.replace(/\n/g, "<br>");
+}
+
+function renderMathSafely(element) {
+  if (!element || typeof window.renderMathInElement !== "function") return;
+  window.renderMathInElement(element, {
+    delimiters: [
+      { left: "$$", right: "$$", display: true },
+      { left: "$", right: "$", display: false }
+    ],
+    throwOnError: false
+  });
+}
+
 function renderMoodDropdown() {
   moodSummary.textContent = state.selectedMoods.map(formatMoodLabel).join(" + ");
 
@@ -164,7 +188,10 @@ function renderChat() {
 
   const intro = document.createElement("div");
   intro.className = "msg tutor";
-  intro.textContent = `Mus ready · ${subj} · Mood: ${moodsLabel} · Time: ${timeSelect.value}. Tell me your first step or where you got stuck.`;
+  intro.innerHTML = formatTutorHtml(
+    `Mus ready · ${subj} · Mood: ${moodsLabel} · Time: ${timeSelect.value}. Tell me your first step or where you got stuck.`
+  );
+  renderMathSafely(intro);
   chatMessages.appendChild(intro);
 
   history.forEach((item) => {
@@ -339,9 +366,13 @@ chatForm.addEventListener("submit", async (e) => {
     }
 
     const data = await res.json();
-    thinkingDiv.textContent = data.reply;
+    thinkingDiv.innerHTML = formatTutorHtml(data.reply);
+    renderMathSafely(thinkingDiv);
   } catch {
-    thinkingDiv.textContent = `Mus (${subj} · ${moodsLabel}): Good start. What is your first step or assumption before jumping to the answer?`;
+    thinkingDiv.innerHTML = formatTutorHtml(
+      `Mus (${subj} · ${moodsLabel}): Good start. What is your first step or assumption before jumping to the answer?`
+    );
+    renderMathSafely(thinkingDiv);
   }
 
   chatMessages.scrollTop = chatMessages.scrollHeight;

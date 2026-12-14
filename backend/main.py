@@ -10,6 +10,7 @@ from pypdf import PdfReader
 import sympy as sp
 
 load_dotenv()
+print("GEMINI_API_KEY cargada:", bool(os.getenv("GEMINI_API_KEY")))
 
 app = FastAPI(title="Mus Backend", version="0.1.0")
 
@@ -95,8 +96,8 @@ def generate_mus_reply(
             )
             if response.text:
                 return response.text.strip(), "gemini"
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[Mus Gemini error]: {exc}")
 
     moods_label = " + ".join(moods) if moods else "calm"
     doc_note = " (I also see your attached material)" if extracted_doc_text else ""

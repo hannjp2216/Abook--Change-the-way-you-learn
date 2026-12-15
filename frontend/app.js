@@ -24,6 +24,49 @@ function createNewThread(subject, moods = ["calm"], timeMode = "30-45 min") {
   };
 }
 
+const STORAGE_KEY = "mus_abook_state_v1";
+
+function savePersistedState() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        lastSessionDate: getLocalDateKey(),
+        selectedMoods: state.selectedMoods,
+        timeMode: timeSelect?.value || state.profile.time,
+        threadsBySubject: state.threadsBySubject,
+        activeThreadIdBySubject: state.activeThreadIdBySubject,
+        profile: state.profile
+      })
+    );
+  } catch {
+    // Ignorar si localStorage no está disponible
+  }
+}
+
+function loadPersistedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved.profile) state.profile = { ...state.profile, ...saved.profile };
+    if (saved.threadsBySubject) state.threadsBySubject = saved.threadsBySubject;
+    if (saved.activeThreadIdBySubject) {
+      state.activeThreadIdBySubject = saved.activeThreadIdBySubject;
+    }
+    if (saved.lastSessionDate === getLocalDateKey()) {
+      if (Array.isArray(saved.selectedMoods) && saved.selectedMoods.length) {
+        state.selectedMoods = saved.selectedMoods.slice(0, 2);
+      }
+      if (saved.timeMode && timeSelect) {
+        timeSelect.value = saved.timeMode;
+      }
+    }
+  } catch {
+    // Ignorar JSON corrupto o restringido
+  }
+}
+
 function buildInitialThreadsBySubject() {
   return {
     Calculus: [
@@ -100,6 +143,8 @@ const state = {
   ]
 };
 
+let isSettingsExpanded = true;
+
 const PLAYGROUND_MODES = {
   light: [
     {
@@ -146,6 +191,8 @@ const reopenOnboardingBtn = document.getElementById("reopen-onboarding-btn");
 const navButtons = document.querySelectorAll(".nav-btn");
 const views = document.querySelectorAll(".view");
 
+const toggleSettingsBtn = document.getElementById("toggle-settings-btn");
+const contextBar = document.getElementById("context-bar");
 const folderSelect = document.getElementById("folder-select");
 const pgSubjectSelect = document.getElementById("pg-subject-select");
 const moodDropdownBtn = document.getElementById("mood-dropdown-btn");
@@ -167,6 +214,14 @@ const pgStage = document.getElementById("pg-stage");
 
 const backpackGroups = document.getElementById("backpack-groups");
 const roadmapNodesContainer = document.getElementById("roadmap-nodes");
+
+const sameDayBanner = document.getElementById("same-day-banner");
+const sameDaySummary = document.getElementById("same-day-summary");
+const keepSettingsBtn = document.getElementById("keep-settings-btn");
+const changeSubjectBtn = document.getElementById("change-subject-btn");
+const adjustMoodTimeBtn = document.getElementById("adjust-mood-time-btn");
+const changeAllBtn = document.getElementById("change-all-btn");
+const inlineQuickPicker = document.getElementById("inline-quick-picker");
 
 function formatMoodLabel(mood) {
   return mood.charAt(0).toUpperCase() + mood.slice(1);
@@ -193,6 +248,125 @@ function renderMathSafely(element) {
       { left: "$", right: "$", display: false }
     ],
     throwOnError: false
+  });
+}
+
+function setSettingsBarExpanded(expanded) {
+  isSettingsExpanded = expanded;
+  if (contextBar) {
+    contextBar.classList.toggle("hidden", !expanded);
+  }
+  if (toggleSettingsBtn) {
+    toggleSettingsBtn.textContent = expanded ? "Hide settings" : "Change settings";
+  }
+}
+
+if (toggleSettingsBtn) {
+  toggleSettingsBtn.addEventListener("click", () => {
+    setSettingsBarExpanded(!isSettingsExpanded);
+  });
+}
+
+function clearInlineQuickPicker() {
+  if (!inlineQuickPicker) return;
+  inlineQuickPicker.innerHTML = "";
+  inlineQuickPicker.classList.add("hidden");
+}
+
+function finishQuickPickAndCollapse() {
+  clearInlineQuickPicker();
+  sameDayBanner?.classList.add("hidden");
+  setSettingsBarExpanded(false);
+  savePersistedState();
+  renderChat();
+}
+
+function showSameDayBannerIfApplicable(previousDate) {
+  if (!sameDayBanner) return;
+  clearInlineQuickPicker();
+  const today = getLocalDateKey();
+  if (previousDate === today) {
+    setSettingsBarExpanded(false);
+    const moodsText = state.selectedMoods.map(formatMoodLabel).join(" + ");
+    sameDaySummary.textContent = `Keep my settings active? (${moodsText} · ${timeSelect.value})`;
+    sameDayBanner.classList.remove("hidden");
+  } else {
+    sameDayBanner.classList.add("hidden");
+    setSettingsBarExpanded(true);
+  }
+}
+
+if (keepSettingsBtn) {
+  keepSettingsBtn.addEventListener("click", () => {
+    finishQuickPickAndCollapse();
+  });
+}
+
+if (changeSubjectBtn) {
+  changeSubjectBtn.addEventListener("click", () => {
+    if (!inlineQuickPicker) return;
+    inlineQuickPicker.classList.remove("hidden");
+    const opts = state.profile.subjects
+      .map(
+        (s) =>
+          `<option value="${escapeHtml(s)}" ${s === folderSelect.value ? "selected" : ""}>${escapeHtml(s)}</option>`
+      )
+      .join("");
+    inlineQuickPicker.innerHTML = `
+      <label class="mini-field">
+        <span>Pick subject</span>
+        <select id="quick-subject-select">${opts}</select>
+      </label>
+    `;
+    const quickSubj = document.getElementById("quick-subject-select");
+    quickSubj?.focus();
+    quickSubj?.addEventListener("change", () => {
+      folderSelect.value = quickSubj.value;
+      ensureActiveThread(quickSubj.value);
+      finishQuickPickAndCollapse();
+    });
+  });
+}
+
+if (adjustMoodTimeBtn) {
+  adjustMoodTimeBtn.addEventListener("click", () => {
+    if (!inlineQuickPicker) return;
+    inlineQuickPicker.classList.remove("hidden");
+    const moodOpts = MOOD_OPTIONS.map((m) => {
+      const sel = state.selectedMoods.includes(m) ? "selected" : "";
+      return `<option value="${m}" ${sel}>${formatMoodLabel(m)}</option>`;
+    }).join("");
+    inlineQuickPicker.innerHTML = `
+      <label class="mini-field">
+        <span>Mood</span>
+        <select id="quick-mood-select">${moodOpts}</select>
+      </label>
+      <label class="mini-field">
+        <span>Time</span>
+        <select id="quick-time-select">
+          <option value="urgent" ${timeSelect.value === "urgent" ? "selected" : ""}>Urgent topic</option>
+          <option value="got-time" ${timeSelect.value === "got-time" ? "selected" : ""}>I got time</option>
+          <option value="quick-10" ${timeSelect.value === "quick-10" ? "selected" : ""}>10-min low-energy sprint</option>
+        </select>
+      </label>
+      <button type="button" id="quick-apply-btn" class="btn btn-small btn-primary">Apply</button>
+    `;
+    document.getElementById("quick-apply-btn")?.addEventListener("click", () => {
+      const mVal = document.getElementById("quick-mood-select")?.value;
+      const tVal = document.getElementById("quick-time-select")?.value;
+      if (mVal) state.selectedMoods = [mVal];
+      if (tVal && timeSelect) timeSelect.value = tVal;
+      renderMoodDropdown();
+      finishQuickPickAndCollapse();
+    });
+  });
+}
+
+if (changeAllBtn) {
+  changeAllBtn.addEventListener("click", () => {
+    clearInlineQuickPicker();
+    sameDayBanner?.classList.add("hidden");
+    setSettingsBarExpanded(true);
   });
 }
 
@@ -229,6 +403,16 @@ function startNewChatInSubject(subject) {
   return newThread;
 }
 
+function appendSessionChangeNote(labelText) {
+  const subj = folderSelect.value || state.profile.subjects[0];
+  const thread = ensureActiveThread(subj);
+  if (!thread.messages.length) return;
+  const noteText = `Updated session: ${labelText}`;
+  const lastMsg = thread.messages[thread.messages.length - 1];
+  if (lastMsg && lastMsg.role === "system" && lastMsg.text === noteText) return;
+  thread.messages.push({ role: "system", text: noteText });
+}
+
 function renderMoodDropdown() {
   moodSummary.textContent = state.selectedMoods.map(formatMoodLabel).join(" + ");
 
@@ -257,6 +441,9 @@ function renderMoodDropdown() {
           box.checked = true;
         }
       }
+      const moodsLabel = state.selectedMoods.map(formatMoodLabel).join(" + ");
+      appendSessionChangeNote(`Mood: ${moodsLabel}`);
+      savePersistedState();
       renderMoodDropdown();
       renderChat();
     });
@@ -293,7 +480,10 @@ function syncSubjectsUI() {
 
 function appendMessageElement(msg) {
   const div = document.createElement("div");
-  if (msg.role === "user") {
+  if (msg.role === "system") {
+    div.className = "msg system-note";
+    div.textContent = msg.text;
+  } else if (msg.role === "user") {
     div.className = "msg user";
     div.textContent = msg.text;
   } else {
@@ -392,8 +582,10 @@ function renderRoadmaps() {
 }
 
 function enterApp() {
+  loadPersistedState();
   syncSubjectsUI();
   renderMoodDropdown();
+  setSettingsBarExpanded(true);
   renderChat();
   renderPlayground(true);
   renderBackpack();
@@ -437,12 +629,23 @@ navButtons.forEach((btn) => {
 });
 
 folderSelect.addEventListener("change", renderChat);
-timeSelect.addEventListener("change", renderChat);
+timeSelect.addEventListener("change", () => {
+  appendSessionChangeNote(`Time: ${timeSelect.value}`);
+  savePersistedState();
+  renderChat();
+});
 
 if (newChatBtn) {
   newChatBtn.addEventListener("click", () => {
+    let previousDate = getLocalDateKey();
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      if (saved.lastSessionDate) previousDate = saved.lastSessionDate;
+    } catch {}
     const subj = folderSelect.value || state.profile.subjects[0];
     startNewChatInSubject(subj);
+    showSameDayBannerIfApplicable(previousDate);
+    savePersistedState();
   });
 }
 
@@ -454,6 +657,10 @@ chatForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = chatInput.value.trim();
   if (!text) return;
+
+  if (isSettingsExpanded) {
+    setSettingsBarExpanded(false);
+  }
 
   const subj = folderSelect.value;
   const thread = ensureActiveThread(subj);
@@ -511,6 +718,7 @@ chatForm.addEventListener("submit", async (e) => {
   }
 
   thread.messages.push({ role: "assistant", text: finalReply });
+  savePersistedState();
   thinkingDiv.innerHTML = formatTutorHtml(finalReply);
   renderMathSafely(thinkingDiv);
   chatMessages.scrollTop = chatMessages.scrollHeight;

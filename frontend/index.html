@@ -127,17 +127,21 @@
     </aside>
 
     <main class="main-panel">
-<!-- STARTING PAGE -->
+
+      <!-- STARTING PAGE -->
       <section id="chat-view" class="view active">
         <header class="view-header" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
           <div>
             <h2>Study Session</h2>
             <p class="muted">Mus guides your thinking step by step—no instant answer dumping.</p>
           </div>
-          <button type="button" id="new-chat-btn" class="btn btn-small btn-primary">+ New Chat</button>
+          <div class="header-actions" style="display:flex; gap:8px; align-items:center;">
+            <button type="button" id="toggle-settings-btn" class="btn btn-small">Change settings</button>
+            <button type="button" id="new-chat-btn" class="btn btn-small btn-primary">+ New Chat</button>
+          </div>
         </header>
 
-        <div class="context-bar">
+        <div id="context-bar" class="context-bar">
           <div class="mini-field mood-dropdown-wrap">
             <span>Mood (up to 2)</span>
             <button type="button" id="mood-dropdown-btn" class="dropdown-trigger" aria-expanded="false">
@@ -162,6 +166,19 @@
           </label>
         </div>
 
+        <div id="same-day-banner" class="same-day-banner hidden" role="region" aria-label="Same-day session settings">
+          <div class="same-day-top">
+            <span id="same-day-summary">Keep my settings active?</span>
+            <div class="same-day-actions">
+              <button type="button" id="keep-settings-btn" class="btn btn-small btn-primary">Keep settings</button>
+              <button type="button" id="change-subject-btn" class="btn btn-small">Change subject</button>
+              <button type="button" id="adjust-mood-time-btn" class="btn btn-small">Adjust mood/time</button>
+              <button type="button" id="change-all-btn" class="btn btn-small">Change all</button>
+            </div>
+          </div>
+          <div id="inline-quick-picker" class="inline-quick-picker hidden"></div>
+        </div>
+
         <div id="chat-messages" class="chat-messages"></div>
 
         <form id="chat-form" class="chat-composer">
@@ -179,7 +196,8 @@
           <button type="submit" class="btn btn-primary">Send</button>
         </form>
       </section>
-            <!-- PLAYGROUND -->
+     
+      <!-- PLAYGROUND -->
       <section id="playground-view" class="view">
         <header class="view-header">
           <div>

@@ -545,15 +545,46 @@ function renderPlayground(resetStage = true) {
   });
 }
 
+function openThreadFromBackpack(subject, threadId) {
+  if (!state.threadsBySubject[subject]) return;
+  const targetThread = state.threadsBySubject[subject].find((t) => t.id === threadId);
+  if (!targetThread) return;
+
+  state.activeThreadIdBySubject[subject] = targetThread.id;
+  folderSelect.value = subject;
+  sameDayBanner?.classList.add("hidden");
+  clearInlineQuickPicker();
+  savePersistedState();
+
+  navButtons.forEach((b) => b.classList.toggle("active", b.dataset.view === "chat-view"));
+  views.forEach((v) => v.classList.toggle("active", v.id === "chat-view"));
+  renderChat();
+}
+
 function renderBackpack() {
   backpackGroups.innerHTML = Object.entries(state.threadsBySubject)
     .map(([subject, threads]) => {
       const listHtml = threads.length
-        ? `<ul>${threads
-            .map(
-              (t) =>
-                `<li><strong>${escapeHtml(t.title)}</strong> <span class="muted">(${t.messages.length} msg)</span></li>`
-            )
+        ? `<ul class="backpack-list">${threads
+            .map((t) => {
+              const isActive = t.id === state.activeThreadIdBySubject[subject];
+              const moodsInfo = Array.isArray(t.moods) && t.moods.length
+                ? ` · ${t.moods.map(formatMoodLabel).join(" + ")}`
+                : "";
+              return `
+                <li>
+                  <button
+                    type="button"
+                    class="backpack-thread-btn ${isActive ? "is-active" : ""}"
+                    data-subject="${escapeHtml(subject)}"
+                    data-thread-id="${escapeHtml(t.id)}"
+                  >
+                    <strong>${escapeHtml(t.title)}</strong>
+                    <span class="muted">(${t.messages.length} msg${moodsInfo})</span>
+                  </button>
+                </li>
+              `;
+            })
             .join("")}</ul>`
         : `<p class="muted">No chats yet in this folder.</p>`;
       return `
@@ -564,6 +595,12 @@ function renderBackpack() {
       `;
     })
     .join("");
+
+  backpackGroups.querySelectorAll(".backpack-thread-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      openThreadFromBackpack(btn.dataset.subject, btn.dataset.threadId);
+    });
+  });
 }
 
 function renderRoadmaps() {

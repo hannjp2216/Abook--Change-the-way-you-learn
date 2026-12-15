@@ -28,13 +28,21 @@ const STORAGE_KEY = "mus_abook_state_v1";
 
 function savePersistedState() {
   try {
+    const cleanedThreadsBySubject = {};
+    for (const [subj, threads] of Object.entries(state.threadsBySubject || {})) {
+      const activeId = state.activeThreadIdBySubject?.[subj];
+      cleanedThreadsBySubject[subj] = (threads || []).filter(
+        (t) => (Array.isArray(t.messages) && t.messages.length > 0) || t.id === activeId
+      );
+    }
+
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         lastSessionDate: getLocalDateKey(),
         selectedMoods: state.selectedMoods,
         timeMode: timeSelect?.value || state.profile.time,
-        threadsBySubject: state.threadsBySubject,
+        threadsBySubject: cleanedThreadsBySubject,
         activeThreadIdBySubject: state.activeThreadIdBySubject,
         profile: state.profile
       })
@@ -388,14 +396,18 @@ function ensureActiveThread(subject) {
 }
 
 function startNewChatInSubject(subject) {
+  if (!state.threadsBySubject[subject]) {
+    state.threadsBySubject[subject] = [];
+  }
+  state.threadsBySubject[subject] = state.threadsBySubject[subject].filter(
+    (t) => !(t.messages.length === 0 && !String(t.id).startsWith("seed_"))
+  );
+
   const newThread = createNewThread(
     subject,
     state.selectedMoods,
     timeSelect?.value || state.profile.time
   );
-  if (!state.threadsBySubject[subject]) {
-    state.threadsBySubject[subject] = [];
-  }
   state.threadsBySubject[subject].unshift(newThread);
   state.activeThreadIdBySubject[subject] = newThread.id;
   renderChat();
@@ -564,10 +576,14 @@ function openThreadFromBackpack(subject, threadId) {
 function renderBackpack() {
   backpackGroups.innerHTML = Object.entries(state.threadsBySubject)
     .map(([subject, threads]) => {
-      const listHtml = threads.length
-        ? `<ul class="backpack-list">${threads
+      const activeId = state.activeThreadIdBySubject[subject];
+      const visibleThreads = (threads || []).filter(
+        (t) => t.messages.length > 0 || t.id === activeId
+      );
+      const listHtml = visibleThreads.length
+        ? `<ul class="backpack-list">${visibleThreads
             .map((t) => {
-              const isActive = t.id === state.activeThreadIdBySubject[subject];
+              const isActive = t.id === activeId;
               const moodsInfo = Array.isArray(t.moods) && t.moods.length
                 ? ` · ${t.moods.map(formatMoodLabel).join(" + ")}`
                 : "";

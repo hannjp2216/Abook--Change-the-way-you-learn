@@ -1,6 +1,82 @@
 const API_BASE_URL = "http://127.0.0.1:8000";
 const MOOD_OPTIONS = ["calm", "tired", "overwhelmed", "stressed", "excited", "vigorized"];
 
+function getLocalDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function makeThreadId() {
+  return `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function createNewThread(subject, moods = ["calm"], timeMode = "30-45 min") {
+  return {
+    id: makeThreadId(),
+    title: "New session",
+    subject,
+    createdDate: getLocalDateKey(),
+    moods: [...moods],
+    timeMode,
+    messages: []
+  };
+}
+
+function buildInitialThreadsBySubject() {
+  return {
+    Calculus: [
+      {
+        id: "seed_calc_1",
+        title: "Integration by parts setup",
+        subject: "Calculus",
+        createdDate: getLocalDateKey(),
+        moods: ["calm"],
+        timeMode: "30-45 min",
+        messages: [
+          {
+            role: "user",
+            text: "How do I set up integration by parts without memorizing blindly?"
+          }
+        ]
+      }
+    ],
+    Physics: [
+      {
+        id: "seed_phys_1",
+        title: "Net force vs. acceleration",
+        subject: "Physics",
+        createdDate: getLocalDateKey(),
+        moods: ["calm"],
+        timeMode: "30-45 min",
+        messages: [
+          {
+            role: "user",
+            text: "Why does net force relate to acceleration rather than velocity?"
+          }
+        ]
+      }
+    ],
+    "Linear Algebra": [
+      {
+        id: "seed_lin_1",
+        title: "Geometric meaning of linear independence",
+        subject: "Linear Algebra",
+        createdDate: getLocalDateKey(),
+        moods: ["calm"],
+        timeMode: "30-45 min",
+        messages: [
+          {
+            role: "user",
+            text: "What does linear independence mean geometrically?"
+          }
+        ]
+      }
+    ]
+  };
+}
+
 const state = {
   profile: {
     level: "university",
@@ -11,10 +87,11 @@ const state = {
   },
   selectedMoods: ["calm"],
   playgroundMode: "light",
-  chatsBySubject: {
-    Calculus: ["How do I set up integration by parts without memorizing blindly?"],
-    Physics: ["Why does net force relate to acceleration rather than velocity?"],
-    "Linear Algebra": ["What does linear independence mean geometrically?"]
+  threadsBySubject: buildInitialThreadsBySubject(),
+  activeThreadIdBySubject: {
+    Calculus: "seed_calc_1",
+    Physics: "seed_phys_1",
+    "Linear Algebra": "seed_lin_1"
   },
   roadmapNodes: [
     { topic: "Algebra & Functions", status: "green", note: "Solid foundation" },
@@ -75,6 +152,7 @@ const moodDropdownBtn = document.getElementById("mood-dropdown-btn");
 const moodDropdownMenu = document.getElementById("mood-dropdown-menu");
 const moodSummary = document.getElementById("mood-summary");
 const timeSelect = document.getElementById("time-select");
+const newChatBtn = document.getElementById("new-chat-btn");
 
 const chatMessages = document.getElementById("chat-messages");
 const chatForm = document.getElementById("chat-form");
@@ -116,6 +194,39 @@ function renderMathSafely(element) {
     ],
     throwOnError: false
   });
+}
+
+function ensureActiveThread(subject) {
+  if (!state.threadsBySubject[subject]) {
+    state.threadsBySubject[subject] = [];
+  }
+  const list = state.threadsBySubject[subject];
+  let active = list.find((t) => t.id === state.activeThreadIdBySubject[subject]);
+
+  if (!active) {
+    active = list[0] || createNewThread(subject, state.selectedMoods, timeSelect?.value || state.profile.time);
+    if (!list.includes(active)) {
+      list.unshift(active);
+    }
+    state.activeThreadIdBySubject[subject] = active.id;
+  }
+  return active;
+}
+
+function startNewChatInSubject(subject) {
+  const newThread = createNewThread(
+    subject,
+    state.selectedMoods,
+    timeSelect?.value || state.profile.time
+  );
+  if (!state.threadsBySubject[subject]) {
+    state.threadsBySubject[subject] = [];
+  }
+  state.threadsBySubject[subject].unshift(newThread);
+  state.activeThreadIdBySubject[subject] = newThread.id;
+  renderChat();
+  renderBackpack();
+  return newThread;
 }
 
 function renderMoodDropdown() {
@@ -169,7 +280,7 @@ document.addEventListener("click", (e) => {
 function syncSubjectsUI() {
   const subjects = state.profile.subjects;
   subjects.forEach((s) => {
-    if (!state.chatsBySubject[s]) state.chatsBySubject[s] = [];
+    ensureActiveThread(s);
   });
 
   const optionsHtml = subjects.map((s) => `<option value="${s}">${s}</option>`).join("");
@@ -180,9 +291,22 @@ function syncSubjectsUI() {
     `${state.profile.level} · ${state.profile.time}`;
 }
 
+function appendMessageElement(msg) {
+  const div = document.createElement("div");
+  if (msg.role === "user") {
+    div.className = "msg user";
+    div.textContent = msg.text;
+  } else {
+    div.className = "msg tutor";
+    div.innerHTML = formatTutorHtml(msg.text);
+    renderMathSafely(div);
+  }
+  chatMessages.appendChild(div);
+}
+
 function renderChat() {
   const subj = folderSelect.value || state.profile.subjects[0];
-  const history = state.chatsBySubject[subj] || [];
+  const thread = ensureActiveThread(subj);
   const moodsLabel = state.selectedMoods.join(" + ");
   chatMessages.innerHTML = "";
 
@@ -194,12 +318,8 @@ function renderChat() {
   renderMathSafely(intro);
   chatMessages.appendChild(intro);
 
-  history.forEach((item) => {
-    const div = document.createElement("div");
-    div.className = "msg user";
-    div.textContent = item;
-    chatMessages.appendChild(div);
-  });
+  thread.messages.forEach((msg) => appendMessageElement(msg));
+  chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
 function renderPlayground(resetStage = true) {
@@ -236,14 +356,19 @@ function renderPlayground(resetStage = true) {
 }
 
 function renderBackpack() {
-  backpackGroups.innerHTML = Object.entries(state.chatsBySubject)
-    .map(([subject, chats]) => {
-      const listHtml = chats.length
-        ? `<ul>${chats.map((c) => `<li>${c}</li>`).join("")}</ul>`
+  backpackGroups.innerHTML = Object.entries(state.threadsBySubject)
+    .map(([subject, threads]) => {
+      const listHtml = threads.length
+        ? `<ul>${threads
+            .map(
+              (t) =>
+                `<li><strong>${escapeHtml(t.title)}</strong> <span class="muted">(${t.messages.length} msg)</span></li>`
+            )
+            .join("")}</ul>`
         : `<p class="muted">No chats yet in this folder.</p>`;
       return `
         <div class="card">
-          <h3>${subject}</h3>
+          <h3>${escapeHtml(subject)}</h3>
           ${listHtml}
         </div>
       `;
@@ -314,6 +439,13 @@ navButtons.forEach((btn) => {
 folderSelect.addEventListener("change", renderChat);
 timeSelect.addEventListener("change", renderChat);
 
+if (newChatBtn) {
+  newChatBtn.addEventListener("click", () => {
+    const subj = folderSelect.value || state.profile.subjects[0];
+    startNewChatInSubject(subj);
+  });
+}
+
 chatFile.addEventListener("change", () => {
   attachedName.textContent = chatFile.files[0] ? chatFile.files[0].name : "";
 });
@@ -324,12 +456,18 @@ chatForm.addEventListener("submit", async (e) => {
   if (!text) return;
 
   const subj = folderSelect.value;
+  const thread = ensureActiveThread(subj);
   const moodsLabel = state.selectedMoods.join(" + ");
   const fileObj = chatFile.files[0] || null;
   const fileLabel = fileObj ? ` [file: ${fileObj.name}]` : "";
   const entry = `${text}${fileLabel}`;
 
-  state.chatsBySubject[subj].push(entry);
+  if (thread.title === "New session") {
+    thread.title = text.length > 45 ? `${text.slice(0, 45).trim()}...` : text;
+  }
+  thread.moods = [...state.selectedMoods];
+  thread.timeMode = timeSelect.value;
+  thread.messages.push({ role: "user", text: entry });
 
   const userDiv = document.createElement("div");
   userDiv.className = "msg user";
@@ -346,6 +484,7 @@ chatForm.addEventListener("submit", async (e) => {
   attachedName.textContent = "";
   chatMessages.scrollTop = chatMessages.scrollHeight;
 
+  let finalReply = "";
   try {
     const formData = new FormData();
     formData.append("message", text);
@@ -366,15 +505,14 @@ chatForm.addEventListener("submit", async (e) => {
     }
 
     const data = await res.json();
-    thinkingDiv.innerHTML = formatTutorHtml(data.reply);
-    renderMathSafely(thinkingDiv);
+    finalReply = data.reply;
   } catch {
-    thinkingDiv.innerHTML = formatTutorHtml(
-      `Mus (${subj} · ${moodsLabel}): Good start. What is your first step or assumption before jumping to the answer?`
-    );
-    renderMathSafely(thinkingDiv);
+    finalReply = `Mus (${subj} · ${moodsLabel}): Good start. What is your first step or assumption before jumping to the answer?`;
   }
 
+  thread.messages.push({ role: "assistant", text: finalReply });
+  thinkingDiv.innerHTML = formatTutorHtml(finalReply);
+  renderMathSafely(thinkingDiv);
   chatMessages.scrollTop = chatMessages.scrollHeight;
 });
 

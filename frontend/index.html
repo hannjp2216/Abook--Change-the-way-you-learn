@@ -127,13 +127,14 @@
     </aside>
 
     <main class="main-panel">
-      <!-- STARTING PAGE -->
+<!-- STARTING PAGE -->
       <section id="chat-view" class="view active">
-        <header class="view-header">
+        <header class="view-header" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
           <div>
             <h2>Study Session</h2>
             <p class="muted">Mus guides your thinking step by step—no instant answer dumping.</p>
           </div>
+          <button type="button" id="new-chat-btn" class="btn btn-small btn-primary">+ New Chat</button>
         </header>
 
         <div class="context-bar">
@@ -178,8 +179,7 @@
           <button type="submit" class="btn btn-primary">Send</button>
         </form>
       </section>
-
-      <!-- PLAYGROUND -->
+            <!-- PLAYGROUND -->
       <section id="playground-view" class="view">
         <header class="view-header">
           <div>

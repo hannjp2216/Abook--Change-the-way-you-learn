@@ -26,6 +26,8 @@ function createNewThread(subject, moods = ["calm"], timeMode = "got-time") {
     createdDate: getLocalDateKey(),
     moods: [...moods],
     timeMode,
+    attachmentName: null,
+    attachmentContext: null,
     messages: []
   };
 }
@@ -95,6 +97,8 @@ function buildInitialThreadsBySubject() {
         createdDate: getLocalDateKey(),
         moods: ["calm"],
         timeMode: "got-time",
+        attachmentName: null,
+        attachmentContext: null,
         messages: [
           {
             role: "user",
@@ -111,6 +115,8 @@ function buildInitialThreadsBySubject() {
         createdDate: getLocalDateKey(),
         moods: ["calm"],
         timeMode: "got-time",
+        attachmentName: null,
+        attachmentContext: null,
         messages: [
           {
             role: "user",
@@ -127,6 +133,8 @@ function buildInitialThreadsBySubject() {
         createdDate: getLocalDateKey(),
         moods: ["calm"],
         timeMode: "got-time",
+        attachmentName: null,
+        attachmentContext: null,
         messages: [
           {
             role: "user",
@@ -605,10 +613,11 @@ function renderChat() {
   const moodsLabel = state.selectedMoods.join(" + ");
   chatMessages.innerHTML = "";
 
+  const docSuffix = thread.attachmentName ? ` · File: ${thread.attachmentName}` : "";
   const intro = document.createElement("div");
   intro.className = "msg tutor";
   intro.innerHTML = formatTutorHtml(
-    `Mus ready · ${subj} · Mood: ${moodsLabel} · Time: ${timeSelect.value}. Tell me your first step or where you got stuck.`
+    `Mus ready · ${subj} · Mood: ${moodsLabel} · Time: ${timeSelect.value}${docSuffix}. Tell me your first step or where you got stuck.`
   );
   renderMathSafely(intro);
   chatMessages.appendChild(intro);
@@ -930,6 +939,7 @@ function renderBackpack() {
               const moodsInfo = Array.isArray(t.moods) && t.moods.length
                 ? ` · ${t.moods.map(formatMoodLabel).join(" + ")}`
                 : "";
+              const fileBadge = t.attachmentName ? ` · 📎 ${t.attachmentName}` : "";
               return `
                 <li>
                   <button
@@ -939,7 +949,7 @@ function renderBackpack() {
                     data-thread-id="${escapeHtml(t.id)}"
                   >
                     <strong>${escapeHtml(t.title)}</strong>
-                    <span class="muted">(${t.messages.length} msg${moodsInfo})</span>
+                    <span class="muted">(${t.messages.length} msg${moodsInfo}${escapeHtml(fileBadge)})</span>
                   </button>
                 </li>
               `;
@@ -1244,6 +1254,11 @@ chatForm.addEventListener("submit", async (e) => {
   const thread = ensureActiveThread(subj);
   const moodsLabel = state.selectedMoods.join(" + ");
   const fileObj = chatFile.files[0] || null;
+
+  if (fileObj) {
+    thread.attachmentName = fileObj.name;
+  }
+
   const fileLabel = fileObj ? ` [file: ${fileObj.name}]` : "";
   const entry = `${text}${fileLabel}`;
 
@@ -1279,6 +1294,8 @@ chatForm.addEventListener("submit", async (e) => {
     formData.append("time_mode", timeSelect.value);
     if (fileObj) {
       formData.append("file", fileObj);
+    } else if (thread.attachmentContext) {
+      formData.append("attachment_context", thread.attachmentContext);
     }
 
     const res = await fetch(`${API_BASE_URL}/api/session`, {
@@ -1291,6 +1308,9 @@ chatForm.addEventListener("submit", async (e) => {
     }
 
     const data = await res.json();
+    if (data.attachment_text) {
+      thread.attachmentContext = data.attachment_text;
+    }
     finalReply = data.reply;
   } catch {
     finalReply = `Mus (${subj} · ${moodsLabel}): Good start. What is your first step or assumption before jumping to the answer?`;

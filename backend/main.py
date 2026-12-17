@@ -1,11 +1,14 @@
 import io
 import json
+import mimetypes
 import os
 from typing import List, Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from google import genai
+from google.genai import types
 from pydantic import BaseModel
 from pypdf import PdfReader
 import sympy as sp
@@ -15,7 +18,9 @@ import sympy as sp
 load_dotenv()
 print("GEMINI_API_KEY cargada:", bool(os.getenv("GEMINI_API_KEY")))
 
-app = FastAPI(title="Mus Backend", version="0.3.0")
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+
+app = FastAPI(title="Mus Backend", version="0.5.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -44,13 +49,72 @@ class PlaygroundRequest(BaseModel):
     topic_or_notes: Optional[str] = None
 
 
-# --- Math & Tutor Helpers ---
+# --- Upload & Tutor Helpers ---
+
+def detect_mime_type(file: UploadFile) -> str:
+    if file.content_type and file.content_type != "application/octet-stream":
+        return file.content_type.lower()
+    guessed, _ = mimetypes.guess_type(file.filename or "")
+    return (guessed or "application/octet-stream").lower()
+
+
+def extract_attachment_context(
+    file: Optional[UploadFile],
+    raw_bytes: Optional[bytes],
+) -> tuple[Optional[str], Optional[types.Part], Optional[str]]:
+    """
+    Returns:
+      (extracted_text, media_part, attachment_warning)
+    """
+    if file is None or raw_bytes is None:
+        return None, None, None
+
+    if len(raw_bytes) == 0:
+        return None, None, "Attached file is empty."
+
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        return None, None, "Attached file exceeds the 10 MB limit for this session."
+
+    mime_type = detect_mime_type(file)
+    filename = (file.filename or "attachment").lower()
+
+    # 1. Imágenes -> parte multimodal directa para Gemini
+    if mime_type.startswith("image/"):
+        part = types.Part.from_bytes(data=raw_bytes, mime_type=mime_type)
+        return None, part, None
+
+    # 2. PDF -> extraer texto primero; si viene vacío (p. ej. escaneado), pasar PDF a Gemini
+    if mime_type == "application/pdf" or filename.endswith(".pdf"):
+        try:
+            reader = PdfReader(io.BytesIO(raw_bytes))
+            pages_text = [(page.extract_text() or "").strip() for page in reader.pages]
+            joined = "\n\n".join(p for p in pages_text if p).strip()
+            if joined:
+                return joined, None, None
+        except Exception as exc:
+            print(f"[Mus PDF text extraction warning]: {exc}")
+
+        # Fallback multimodal si el PDF no tiene capa de texto seleccionable
+        part = types.Part.from_bytes(data=raw_bytes, mime_type="application/pdf")
+        return None, part, None
+
+    # 3. Texto plano, Markdown, código, CSV, etc.
+    text_like_exts = (".txt", ".md", ".csv", ".json", ".py", ".js", ".html", ".css", ".tex")
+    if mime_type.startswith("text/") or filename.endswith(text_like_exts):
+        decoded = raw_bytes.decode("utf-8", errors="replace").strip()
+        if decoded:
+            return decoded, None, None
+
+    return None, None, f"Unsupported attachment type ({file.filename or mime_type}). Try PDF, image, or text."
+
 
 def build_tutor_system_prompt(
     subject: str,
     moods: List[str],
     time_mode: str,
     extracted_doc_text: Optional[str] = None,
+    has_media_part: bool = False,
+    attachment_warning: Optional[str] = None,
 ) -> str:
     moods_str = ", ".join(moods) if moods else "calm"
     pace_rule = (
@@ -59,8 +123,19 @@ def build_tutor_system_prompt(
         else "Guide step by step with clear reasoning prompts."
     )
     doc_section = (
-        f"\nAttached study material excerpt:\n{extracted_doc_text[:2500]}\n"
+        f"\nAttached study material (keep this context across the conversation):\n{extracted_doc_text[:6000]}\n"
         if extracted_doc_text
+        else ""
+    )
+    media_section = (
+        "\nAn image or PDF file is attached directly to this turn. Read only what is clearly visible "
+        "in the attachment—never guess or invent illegible numbers/text.\n"
+        if has_media_part
+        else ""
+    )
+    warn_section = (
+        f"\nAttachment note: {attachment_warning}\n"
+        if attachment_warning
         else ""
     )
     return (
@@ -69,7 +144,7 @@ def build_tutor_system_prompt(
         "Never hand over the final solution right away. Ask one focused guiding question "
         "or check the student's first step, and note if a prerequisite concept looks shaky. "
         "Format math cleanly using $...$ for inline formulas and $$...$$ for display formulas. "
-        f"{pace_rule}{doc_section}"
+        f"{pace_rule}{doc_section}{media_section}{warn_section}"
     )
 
 
@@ -95,19 +170,29 @@ def generate_mus_reply(
     moods: List[str],
     time_mode: str,
     extracted_doc_text: Optional[str] = None,
+    media_part: Optional[types.Part] = None,
+    attachment_warning: Optional[str] = None,
 ) -> tuple[str, str]:
-    system_prompt = build_tutor_system_prompt(subject, moods, time_mode, extracted_doc_text)
+    system_prompt = build_tutor_system_prompt(
+        subject=subject,
+        moods=moods,
+        time_mode=time_mode,
+        extracted_doc_text=extracted_doc_text,
+        has_media_part=media_part is not None,
+        attachment_warning=attachment_warning,
+    )
     api_key = os.getenv("GEMINI_API_KEY")
 
     if api_key:
         try:
-            from google import genai
-            from google.genai import types
-
             client = genai.Client(api_key=api_key)
+            contents: list = [message]
+            if media_part is not None:
+                contents.append(media_part)
+
             response = client.models.generate_content(
                 model="gemini-3.5-flash-lite",
-                contents=message,
+                contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system_prompt,
                     temperature=0.4,
@@ -119,16 +204,19 @@ def generate_mus_reply(
             print(f"[Mus Gemini error]: {exc}")
 
     moods_label = " + ".join(moods) if moods else "calm"
-    doc_note = " (I also see your attached material)" if extracted_doc_text else ""
+    has_any_attach = bool(extracted_doc_text or media_part is not None)
+    doc_note = " (I also see your attached material)" if has_any_attach else ""
+    warn_suffix = f" Note: {attachment_warning}" if attachment_warning else ""
+
     if "tired" in moods or "overwhelmed" in moods or time_mode == "quick-10":
         reply = (
             f"Mus ({subject} · {moods_label}){doc_note}: Let's take one tiny step so it doesn't feel heavy. "
-            f"Looking at '{message}', what is the very first rule or piece of information you notice?"
+            f"Looking at '{message}', what is the very first rule or piece of information you notice?{warn_suffix}"
         )
     else:
         reply = (
             f"Mus ({subject} · {moods_label}){doc_note}: Before solving '{message}' completely, "
-            "what is your first step or assumption, and do any prerequisite concepts feel shaky?"
+            f"what is your first step or assumption, and do any prerequisite concepts feel shaky?{warn_suffix}"
         )
     return reply, "guided-fallback"
 
@@ -280,9 +368,6 @@ def generate_playground_activity(payload: PlaygroundRequest) -> dict:
 
     if api_key:
         try:
-            from google import genai
-            from google.genai import types
-
             client = genai.Client(api_key=api_key)
             response = client.models.generate_content(
                 model="gemini-3.5-flash-lite",
@@ -357,34 +442,33 @@ async def session_turn(
     subject: str = Form("General Study"),
     moods: str = Form("calm"),
     time_mode: str = Form("got-time"),
+    attachment_context: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
 ):
     clean_message = message.strip() or "Help me get started with a first step."
     mood_list = [m.strip() for m in moods.split(",") if m.strip()][:2]
-    extracted_text: Optional[str] = None
 
+    raw_bytes: Optional[bytes] = None
     if file is not None:
         raw_bytes = await file.read()
-        if file.filename and file.filename.lower().endswith(".pdf"):
-            try:
-                reader = PdfReader(io.BytesIO(raw_bytes))
-                pages_text = [(page.extract_text() or "") for page in reader.pages]
-                extracted_text = "\n".join(pages_text).strip() or None
-            except Exception as exc:
-                print(f"[Mus PDF read error]: {exc}")
-                extracted_text = None
-        else:
-            try:
-                extracted_text = raw_bytes.decode("utf-8", errors="ignore").strip() or None
-            except Exception:
-                extracted_text = None
+
+    extracted_text, media_part, attachment_warning = extract_attachment_context(file, raw_bytes)
+
+    # Si no se subió un archivo nuevo en este turno, reutiliza el contexto persistido del chat
+    effective_doc_text = extracted_text
+    if not effective_doc_text and media_part is None and attachment_context:
+        trimmed_ctx = attachment_context.strip()
+        if trimmed_ctx:
+            effective_doc_text = trimmed_ctx
 
     reply, source = generate_mus_reply(
         message=clean_message,
         subject=subject,
         moods=mood_list,
         time_mode=time_mode,
-        extracted_doc_text=extracted_text,
+        extracted_doc_text=effective_doc_text,
+        media_part=media_part,
+        attachment_warning=attachment_warning,
     )
 
     return {
@@ -393,5 +477,8 @@ async def session_turn(
         "subject": subject,
         "moods": mood_list,
         "time_mode": time_mode,
-        "has_attachment_text": bool(extracted_text),
+        "has_attachment_text": bool(effective_doc_text),
+        "has_attachment_media": media_part is not None,
+        "attachment_text": extracted_text or (effective_doc_text if attachment_context else None),
+        "attachment_warning": attachment_warning,
     }

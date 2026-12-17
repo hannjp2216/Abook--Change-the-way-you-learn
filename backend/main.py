@@ -220,7 +220,6 @@ def generate_mus_reply(
         )
     return reply, "guided-fallback"
 
-
 # --- Playground Helpers ---
 
 def playground_fallback(payload: PlaygroundRequest) -> dict:
@@ -276,19 +275,30 @@ def playground_fallback(payload: PlaygroundRequest) -> dict:
     timer_sec = 60 if act == "Under a Minute Thinking" else None
     fallbacks = {
         "Exercises": {
-            "prompt": f"**Guided Exercise ({subj}):** Work on {focus}. Write ONLY your first step and why you pick that rule before solving the full problem.",
-            "hint": "Identify what is given, what is asked, and your first rule.",
+            "prompt": (
+                f"**Guided Exercise ({subj} · {focus}):** Try solving $\\frac{dy}{dx} + 2y = 6e^{-x}$ "
+                f"(or a similar problem in **{focus}**). Write ONLY your first step—what type of problem is it and what method or rule do you use first?"
+            ),
+            "hint": "State the method/rule you choose first and write the setup equation.",
         },
         "Under a Minute Thinking": {
-            "prompt": f"**Under 60s Challenge ({subj}):** Look at {focus}—spot one recurring pattern, edge case, or common mistake in under a minute.",
-            "hint": "Keep it brief: 1 pattern or trap + why it happens.",
+            "prompt": (
+                f"**Under 60s Challenge ({subj} · {focus}):** Spot one recurring pattern, sign trap, or edge case "
+                f"in **{focus}** before jumping into full calculations."
+            ),
+            "hint": "Keep it brief: name the pattern or trap and why it happens.",
         },
         "Focused Practice": {
-            "prompt": f"**Focused Practice ({subj}):** Targeted drill on {focus}. Which prerequisite concept matters most here, and what is your opening step?",
-            "hint": "Pinpoint the exact step where errors usually start.",
+            "prompt": (
+                f"**Focused Practice ({subj} · {focus}):** Solve this step by step—consider $\\frac{dy}{dx} + 3y = e^{-2x}$ "
+                f"(or a practice problem on **{focus}**). What is your **first step** to set up or solve it?"
+            ),
+            "hint": "Identify the structure/form of the problem and write your opening step—don't skip straight to the final answer.",
         },
         "Feynman": {
-            "prompt": f"**Feynman Check ({subj}):** Explain {focus} simply as if teaching a beginner—no heavy jargon without translating it.",
+            "prompt": (
+                f"**Feynman Check ({subj} · {focus}):** Explain **{focus}** simply as if teaching a beginner—no heavy jargon without translating it."
+            ),
             "hint": "Use a plain comparison and check if any step sounds vague.",
         },
     }
@@ -296,7 +306,7 @@ def playground_fallback(payload: PlaygroundRequest) -> dict:
     chosen = fallbacks.get(
         act,
         {
-            "prompt": f"**{act} ({subj}):** Start with one focused question or first step on {focus}.",
+            "prompt": f"**{act} ({subj} · {focus}):** Try a practice problem on **{focus}** and write your first step.",
             "hint": "Keep your first attempt short and clear.",
         },
     )
@@ -317,6 +327,7 @@ def playground_fallback(payload: PlaygroundRequest) -> dict:
 def generate_playground_activity(payload: PlaygroundRequest) -> dict:
     api_key = os.getenv("GEMINI_API_KEY")
     weak_str = ", ".join(payload.weak_topics) if payload.weak_topics else "none listed yet"
+    target_topic = payload.weak_topics[0] if payload.weak_topics else payload.subject
     notes_str = (
         f"\nStudent topic/notes context:\n{payload.topic_or_notes[:1800]}\n"
         if payload.topic_or_notes
@@ -330,7 +341,7 @@ def generate_playground_activity(payload: PlaygroundRequest) -> dict:
             "NOT long open-ended essays or multi-sentence discussion questions."
         ),
         "Exercises": (
-            "Set format='interactive_prompt'. Give 1 practice problem and ask the student for their first step "
+            "Set format='interactive_prompt'. Give 1 concrete practice problem on the topic and ask the student for their first step "
             "and chosen rule—do NOT give the full solution."
         ),
         "Under a Minute Thinking": (
@@ -342,8 +353,9 @@ def generate_playground_activity(payload: PlaygroundRequest) -> dict:
             "of the topic, without dumping full worked solutions."
         ),
         "Focused Practice": (
-            "Set format='interactive_prompt'. Give 1 targeted problem focused on weak topics/prerequisites, "
-            "asking the student to identify the prerequisite and first step."
+            f"Set format='interactive_prompt'. Do NOT ask the student what their weak topics or nodes are—you already know their priority weak/review topic is '{target_topic}' "
+            f"(priority order for {payload.subject}: {weak_str}). Give 1 concrete, self-contained practice exercise specifically on '{target_topic}' "
+            "and ask the student to write their first step to solve it, without giving away the final answer."
         ),
         "Feynman": (
             "Set format='interactive_prompt'. Ask the student to explain a core concept simply as if teaching from scratch, "
@@ -359,7 +371,7 @@ def generate_playground_activity(payload: PlaygroundRequest) -> dict:
         f"You are Mus, an active-learning companion for {payload.subject}. "
         f"Mode: {payload.mode} ({payload.activity}). Level: {payload.level or 'university'}. "
         f"Habit: {payload.habit or 'struggle'}. Time budget: {payload.time_budget or '30-45 min'}. "
-        f"Weak spots/topics: {weak_str}. {rule}\n"
+        f"Priority weak/review topics (ordered most urgent first): {weak_str}. {rule}\n"
         "Respond ONLY with valid JSON matching this schema:\n"
         '{"format": "flashcards" | "exam_set" | "interactive_prompt", "prompt": "string", "hint": "string", "timer_seconds": 60 | null, "cards": [{"front": "string", "back": "string"}], "questions": ["string"]}\n'
         "Use $...$ for inline math and $$...$$ for display math inside strings."
@@ -371,7 +383,7 @@ def generate_playground_activity(payload: PlaygroundRequest) -> dict:
             client = genai.Client(api_key=api_key)
             response = client.models.generate_content(
                 model="gemini-3.5-flash-lite",
-                contents=f"Generate a {payload.mode} activity for '{payload.activity}' in {payload.subject}.",
+                contents=f"Generate a {payload.mode} activity for '{payload.activity}' in {payload.subject} focused on '{target_topic}'.",
                 config=types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     temperature=0.5,
@@ -417,7 +429,6 @@ def generate_playground_activity(payload: PlaygroundRequest) -> dict:
             print(f"[Mus Playground Gemini error]: {exc}")
 
     return playground_fallback(payload)
-
 
 # --- Routes ---
 

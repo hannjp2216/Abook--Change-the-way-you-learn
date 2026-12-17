@@ -221,6 +221,13 @@ function clearPlaygroundTimer() {
   }
 }
 
+function getPrioritizedWeakNodes(subject) {
+  const rank = { red: 0, yellow: 1 };
+  return (state.roadmapNodes || [])
+    .filter((n) => n.subject === subject && (n.status === "red" || n.status === "yellow"))
+    .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
+}
+
 const PLAYGROUND_MODES = {
   light: [
     {
@@ -660,9 +667,16 @@ function renderPlayground(resetStage = true) {
       clearPlaygroundTimer();
       const chosen = items[Number(btn.dataset.pgIdx)];
       const subj = pgSubjectSelect.value || state.profile.subjects[0];
-      const weakTopics = (state.roadmapNodes || [])
-        .filter((n) => n.status === "red" || n.status === "yellow")
-        .map((n) => n.topic);
+      const weakNodes = getPrioritizedWeakNodes(subj);
+      const weakTopics = weakNodes.map((n) => n.topic);
+      const topWeak = weakNodes[0];
+
+      const effectiveFallbackPrompt =
+        chosen.title === "Focused Practice"
+          ? topWeak
+            ? `**Focused Practice (${subj} · ${topWeak.status === "red" ? "Gap" : "Review"} — ${topWeak.topic}):** ${topWeak.note || "Identify the prerequisite gap and write your first step."}`
+            : `**Focused Practice (${subj}):** No Gap or Review nodes left in ${subj} right now—pick a core topic in ${subj} and share your opening step.`
+          : chosen.prompt;
 
       pgStage.innerHTML = `
         <strong>${escapeHtml(subj)} — ${escapeHtml(chosen.title)} (${escapeHtml(state.playgroundMode.toUpperCase())})</strong>
@@ -692,7 +706,7 @@ function renderPlayground(resetStage = true) {
         data = await res.json();
       } catch {
         data = {
-          prompt: chosen.prompt,
+          prompt: effectiveFallbackPrompt,
           hint: "Write your first step or key idea before checking.",
           timer_seconds: chosen.title === "Under a Minute Thinking" ? 60 : null,
           format: chosen.title === "Flashcards" ? "flashcards" : "interactive_prompt",
@@ -781,7 +795,7 @@ function renderPlayground(resetStage = true) {
 
       pgStage.innerHTML = `
         <strong>${escapeHtml(subj)} — ${escapeHtml(chosen.title)} (${escapeHtml(state.playgroundMode.toUpperCase())})</strong>
-        <div style="margin-top:8px;">${formatTutorHtml(data.prompt || chosen.prompt)}</div>
+        <div style="margin-top:8px;">${formatTutorHtml(data.prompt || effectiveFallbackPrompt)}</div>
         ${hintHtml}
         ${timerHtml}
         ${bodyHtml}
@@ -899,7 +913,7 @@ function renderPlayground(resetStage = true) {
           const attemptEl = document.getElementById("pg-attempt-input");
           const feedbackEl = document.getElementById("pg-feedback");
           await sendAttemptToMus(
-            `Prompt: ${data.prompt || chosen.prompt}`,
+            `Prompt: ${data.prompt || effectiveFallbackPrompt}`,
             (attemptEl?.value || "").trim(),
             feedbackEl
           );
@@ -1192,7 +1206,7 @@ onboardingForm.addEventListener("submit", (e) => {
   enterApp({ fromOnboarding: true });
 });
 
-quickDemoBtn.addEventListener("click", () => enterApp({ fromOnboarding: false }));
+quickDemoBtn.addEventListener("click", enterApp);
 
 reopenOnboardingBtn.addEventListener("click", () => {
   clearPlaygroundTimer();

@@ -220,6 +220,7 @@ def generate_mus_reply(
         )
     return reply, "guided-fallback"
 
+
 # --- Playground Helpers ---
 
 def playground_fallback(payload: PlaygroundRequest) -> dict:
@@ -275,10 +276,7 @@ def playground_fallback(payload: PlaygroundRequest) -> dict:
     timer_sec = 60 if act == "Under a Minute Thinking" else None
     fallbacks = {
         "Exercises": {
-            "prompt": (
-                f"**Guided Exercise ({subj} · {focus}):** Try solving $\\frac{dy}{dx} + 2y = 6e^{-x}$ "
-                f"(or a similar problem in **{focus}**). Write ONLY your first step—what type of problem is it and what method or rule do you use first?"
-            ),
+            "prompt": rf"**Guided Exercise ({subj} · {focus}):** Try solving $\frac{{dy}}{{dx}} + 2y = 6e^{{-x}}$ (or a similar problem in **{focus}**). Write ONLY your first step—what type of problem is it and what method or rule do you use first?",
             "hint": "State the method/rule you choose first and write the setup equation.",
         },
         "Under a Minute Thinking": {
@@ -289,10 +287,7 @@ def playground_fallback(payload: PlaygroundRequest) -> dict:
             "hint": "Keep it brief: name the pattern or trap and why it happens.",
         },
         "Focused Practice": {
-            "prompt": (
-                f"**Focused Practice ({subj} · {focus}):** Solve this step by step—consider $\\frac{dy}{dx} + 3y = e^{-2x}$ "
-                f"(or a practice problem on **{focus}**). What is your **first step** to set up or solve it?"
-            ),
+            "prompt": rf"**Focused Practice ({subj} · {focus}):** Solve this step by step—consider $\frac{{dy}}{{dx}} + 3y = e^{{-2x}}$ (or a practice problem on **{focus}**). What is your **first step** to set up or solve it?",
             "hint": "Identify the structure/form of the problem and write your opening step—don't skip straight to the final answer.",
         },
         "Feynman": {
@@ -429,6 +424,7 @@ def generate_playground_activity(payload: PlaygroundRequest) -> dict:
             print(f"[Mus Playground Gemini error]: {exc}")
 
     return playground_fallback(payload)
+
 
 # --- Routes ---
 

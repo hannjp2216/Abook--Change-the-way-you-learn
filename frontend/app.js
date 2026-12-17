@@ -563,7 +563,10 @@ document.addEventListener("click", (e) => {
 });
 
 function syncSubjectsUI(options = {}) {
-  const subjects = state.profile.subjects;
+  const subjects = state.profile.subjects?.length
+    ? state.profile.subjects
+    : ["General Study"];
+  state.profile.subjects = subjects;
 
   if (options.pruneRemovedSubjects) {
     const nextThreads = {};
@@ -674,8 +677,8 @@ function renderPlayground(resetStage = true) {
       const effectiveFallbackPrompt =
         chosen.title === "Focused Practice"
           ? topWeak
-            ? `**Focused Practice (${subj} · ${topWeak.status === "red" ? "Gap" : "Review"} — ${topWeak.topic}):** ${topWeak.note || "Identify the prerequisite gap and write your first step."}`
-            : `**Focused Practice (${subj}):** No Gap or Review nodes left in ${subj} right now—pick a core topic in ${subj} and share your opening step.`
+            ? `**Focused Practice (${subj} · ${topWeak.topic}):** Try a practice exercise on **${topWeak.topic}**—for instance, set up and start solving a core problem on ${topWeak.topic}. What is your first step?`
+            : `**Focused Practice (${subj}):** Try a practice exercise on a core topic in **${subj}** and write your first step.`
           : chosen.prompt;
 
       pgStage.innerHTML = `
@@ -878,6 +881,8 @@ function renderPlayground(resetStage = true) {
           formData.append("subject", subj);
           formData.append("moods", (state.selectedMoods || ["calm"]).join(","));
           formData.append("time_mode", timeSelect?.value || "got-time");
+          formData.append("level", state.profile.level || "university");
+          formData.append("habit", state.profile.habit || "struggle");
 
           const res = await fetch(`${API_BASE_URL}/api/session`, {
             method: "POST",
@@ -1203,10 +1208,15 @@ onboardingForm.addEventListener("submit", (e) => {
     time: document.getElementById("onb-time").value,
     subjects: parsed
   };
+
+  if (timeSelect && state.profile.time) {
+    timeSelect.value = state.profile.time;
+  }
+
   enterApp({ fromOnboarding: true });
 });
 
-quickDemoBtn.addEventListener("click", enterApp);
+quickDemoBtn.addEventListener("click", () => enterApp({ fromOnboarding: false }));
 
 reopenOnboardingBtn.addEventListener("click", () => {
   clearPlaygroundTimer();
@@ -1306,6 +1316,8 @@ chatForm.addEventListener("submit", async (e) => {
     formData.append("subject", subj);
     formData.append("moods", state.selectedMoods.join(","));
     formData.append("time_mode", timeSelect.value);
+    formData.append("level", state.profile.level || "university");
+    formData.append("habit", state.profile.habit || "struggle");
     if (fileObj) {
       formData.append("file", fileObj);
     } else if (thread.attachmentContext) {

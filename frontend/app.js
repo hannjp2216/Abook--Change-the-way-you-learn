@@ -152,6 +152,14 @@ const state = {
 };
 
 let isSettingsExpanded = true;
+let playgroundTimerInterval = null;
+
+function clearPlaygroundTimer() {
+  if (playgroundTimerInterval) {
+    clearInterval(playgroundTimerInterval);
+    playgroundTimerInterval = null;
+  }
+}
 
 const PLAYGROUND_MODES = {
   light: [
@@ -236,7 +244,7 @@ function formatMoodLabel(mood) {
 }
 
 function escapeHtml(str) {
-  return str
+  return String(str ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
@@ -525,11 +533,12 @@ function renderChat() {
 }
 
 function renderPlayground(resetStage = true) {
+  clearPlaygroundTimer();
   tabLight.classList.toggle("active", state.playgroundMode === "light");
   tabExam.classList.toggle("active", state.playgroundMode === "exam");
 
   if (resetStage) {
-    pgStage.innerHTML = `<p class="muted">Select a ${state.playgroundMode} activity above to begin.</p>`;
+    pgStage.innerHTML = `<p class="muted">Select a ${escapeHtml(state.playgroundMode)} activity above to begin.</p>`;
   }
 
   const items = PLAYGROUND_MODES[state.playgroundMode];
@@ -537,8 +546,8 @@ function renderPlayground(resetStage = true) {
     .map(
       (m, idx) => `
       <div class="card">
-        <h3>${m.title}</h3>
-        <p>${m.desc}</p>
+        <h3>${escapeHtml(m.title)}</h3>
+        <p>${escapeHtml(m.desc)}</p>
         <button class="btn btn-small btn-primary" data-pg-idx="${idx}">Start</button>
       </div>
     `
@@ -546,13 +555,254 @@ function renderPlayground(resetStage = true) {
     .join("");
 
   pgOptions.querySelectorAll("[data-pg-idx]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
+      clearPlaygroundTimer();
       const chosen = items[Number(btn.dataset.pgIdx)];
-      const subj = pgSubjectSelect.value;
+      const subj = pgSubjectSelect.value || state.profile.subjects[0];
+      const weakTopics = (state.roadmapNodes || [])
+        .filter((n) => n.status === "red" || n.status === "yellow")
+        .map((n) => n.topic);
+
       pgStage.innerHTML = `
-        <strong>${subj} — ${chosen.title} (${state.playgroundMode.toUpperCase()})</strong>
-        <p class="muted">${chosen.prompt}</p>
+        <strong>${escapeHtml(subj)} — ${escapeHtml(chosen.title)} (${escapeHtml(state.playgroundMode.toUpperCase())})</strong>
+        <p class="muted">Mus is preparing your activity...</p>
       `;
+
+      let data;
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/playground`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subject: subj,
+            mode: state.playgroundMode,
+            activity: chosen.title,
+            level: state.profile.level,
+            habit: state.profile.habit,
+            time_budget: state.profile.time,
+            weak_topics: weakTopics
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        data = await res.json();
+      } catch {
+        data = {
+          prompt: chosen.prompt,
+          hint: "Write your first step or key idea before checking.",
+          timer_seconds: chosen.title === "Under a Minute Thinking" ? 60 : null,
+          format: chosen.title === "Flashcards" ? "flashcards" : "interactive_prompt",
+          cards: [],
+          questions: []
+        };
+      }
+
+      const hintHtml = data.hint
+        ? `<p class="muted" style="margin-top:8px;"><strong>Hint:</strong> ${formatTutorHtml(data.hint)}</p>`
+        : "";
+
+      const hasTimer = Number(data.timer_seconds) > 0;
+      const timerHtml = hasTimer
+        ? `
+          <div id="pg-timer-bar" style="margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span id="pg-timer-display" class="pill" style="margin-top:0; font-weight:700;">01:00</span>
+            <button type="button" id="pg-timer-toggle" class="btn btn-small btn-ghost">Pause</button>
+            <button type="button" id="pg-timer-reset" class="btn btn-small btn-ghost">Reset 60s</button>
+            <span id="pg-timer-status" class="muted"></span>
+          </div>
+        `
+        : "";
+
+      let bodyHtml = "";
+      if (data.format === "flashcards" && Array.isArray(data.cards) && data.cards.length) {
+        bodyHtml = `
+          <div class="cards-grid" style="margin-top:12px;">
+            ${data.cards
+              .map(
+                (c, i) => `
+              <div class="card">
+                <span class="muted">Card ${i + 1}</span>
+                <p style="margin-top:6px;"><strong>${formatTutorHtml(c.front)}</strong></p>
+                <div class="hidden" data-card-back="${i}" style="margin-bottom:10px; font-size:13px;">
+                  ${formatTutorHtml(c.back)}
+                </div>
+                <button type="button" class="btn btn-small btn-ghost" data-flip-card="${i}">Show answer</button>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `;
+      } else if (data.format === "exam_set" && Array.isArray(data.questions) && data.questions.length) {
+        bodyHtml = `
+          <div style="margin-top:12px; display:flex; flex-direction:column; gap:12px;">
+            ${data.questions
+              .map(
+                (q, i) => `
+              <div class="card">
+                <span class="muted">Question ${i + 1} of ${data.questions.length}</span>
+                <div style="margin-top:6px;">${formatTutorHtml(q)}</div>
+                <textarea
+                  data-exam-input="${i}"
+                  rows="2"
+                  placeholder="Write your setup, method, or first step for Question ${i + 1}..."
+                  style="width:100%; margin-top:8px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-family:inherit; font-size:14px;"
+                ></textarea>
+                <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+                  <button type="button" class="btn btn-small btn-primary" data-exam-check="${i}">Check with Mus</button>
+                </div>
+                <div data-exam-feedback="${i}" class="muted" style="margin-top:6px;"></div>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `;
+      } else {
+        bodyHtml = `
+          <div style="margin-top:12px; display:flex; flex-direction:column; gap:8px;">
+            <textarea
+              id="pg-attempt-input"
+              rows="3"
+              placeholder="Write your first step, reasoning, or explanation here..."
+              style="width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-family:inherit; font-size:14px;"
+            ></textarea>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button type="button" id="pg-check-btn" class="btn btn-small btn-primary">Check with Mus</button>
+            </div>
+            <div id="pg-feedback" class="muted"></div>
+          </div>
+        `;
+      }
+
+      pgStage.innerHTML = `
+        <strong>${escapeHtml(subj)} — ${escapeHtml(chosen.title)} (${escapeHtml(state.playgroundMode.toUpperCase())})</strong>
+        <div style="margin-top:8px;">${formatTutorHtml(data.prompt || chosen.prompt)}</div>
+        ${hintHtml}
+        ${timerHtml}
+        ${bodyHtml}
+      `;
+      renderMathSafely(pgStage);
+
+      if (hasTimer) {
+        const initialSec = Number(data.timer_seconds) || 60;
+        let remaining = initialSec;
+        let paused = false;
+        const displayEl = document.getElementById("pg-timer-display");
+        const toggleBtn = document.getElementById("pg-timer-toggle");
+        const resetBtn = document.getElementById("pg-timer-reset");
+        const statusEl = document.getElementById("pg-timer-status");
+
+        const paintTimer = () => {
+          const mins = String(Math.floor(remaining / 60)).padStart(2, "0");
+          const secs = String(remaining % 60).padStart(2, "0");
+          if (displayEl) displayEl.textContent = `${mins}:${secs}`;
+        };
+
+        const startTick = () => {
+          clearPlaygroundTimer();
+          playgroundTimerInterval = setInterval(() => {
+            if (paused) return;
+            if (remaining > 0) {
+              remaining -= 1;
+              paintTimer();
+            } else {
+              clearPlaygroundTimer();
+              if (statusEl) statusEl.textContent = "Time's up—share your quick thought or try another 60s!";
+            }
+          }, 1000);
+        };
+
+        paintTimer();
+        startTick();
+
+        toggleBtn?.addEventListener("click", () => {
+          paused = !paused;
+          toggleBtn.textContent = paused ? "Resume" : "Pause";
+        });
+
+        resetBtn?.addEventListener("click", () => {
+          remaining = initialSec;
+          paused = false;
+          if (toggleBtn) toggleBtn.textContent = "Pause";
+          if (statusEl) statusEl.textContent = "";
+          paintTimer();
+          startTick();
+        });
+      }
+
+      pgStage.querySelectorAll("[data-flip-card]").forEach((flipBtn) => {
+        flipBtn.addEventListener("click", () => {
+          const idx = flipBtn.dataset.flipCard;
+          const backEl = pgStage.querySelector(`[data-card-back="${idx}"]`);
+          if (!backEl) return;
+          const isHidden = backEl.classList.toggle("hidden");
+          flipBtn.textContent = isHidden ? "Show answer" : "Hide answer";
+          if (!isHidden) {
+            renderMathSafely(backEl);
+          }
+        });
+      });
+
+      const sendAttemptToMus = async (questionLabel, attemptText, feedbackEl) => {
+        if (!attemptText) {
+          if (feedbackEl) feedbackEl.textContent = "Write a quick first step or idea first.";
+          return;
+        }
+        if (feedbackEl) feedbackEl.textContent = "Mus is reviewing your attempt...";
+
+        try {
+          const formData = new FormData();
+          formData.append(
+            "message",
+            `[Playground · ${chosen.title} (${state.playgroundMode})] ${questionLabel}\nStudent attempt: ${attemptText}`
+          );
+          formData.append("subject", subj);
+          formData.append("moods", (state.selectedMoods || ["calm"]).join(","));
+          formData.append("time_mode", timeSelect?.value || "got-time");
+
+          const res = await fetch(`${API_BASE_URL}/api/session`, {
+            method: "POST",
+            body: formData
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const replyData = await res.json();
+          if (feedbackEl) {
+            feedbackEl.innerHTML = `<strong>Mus:</strong> ${formatTutorHtml(replyData.reply || "")}`;
+            renderMathSafely(feedbackEl);
+          }
+        } catch {
+          if (feedbackEl) {
+            feedbackEl.textContent = "Could not reach Mus right now—try again in a moment.";
+          }
+        }
+      };
+
+      pgStage.querySelectorAll("[data-exam-check]").forEach((qBtn) => {
+        qBtn.addEventListener("click", async () => {
+          const idx = Number(qBtn.dataset.examCheck);
+          const inputEl = pgStage.querySelector(`[data-exam-input="${idx}"]`);
+          const feedbackEl = pgStage.querySelector(`[data-exam-feedback="${idx}"]`);
+          const qText = (data.questions || [])[idx] || `Question ${idx + 1}`;
+          await sendAttemptToMus(`Question ${idx + 1}: ${qText}`, (inputEl?.value || "").trim(), feedbackEl);
+        });
+      });
+
+      const checkBtn = document.getElementById("pg-check-btn");
+      if (checkBtn) {
+        checkBtn.addEventListener("click", async () => {
+          const attemptEl = document.getElementById("pg-attempt-input");
+          const feedbackEl = document.getElementById("pg-feedback");
+          await sendAttemptToMus(
+            `Prompt: ${data.prompt || chosen.prompt}`,
+            (attemptEl?.value || "").trim(),
+            feedbackEl
+          );
+        });
+      }
     });
   });
 }
@@ -667,12 +917,14 @@ onboardingForm.addEventListener("submit", (e) => {
 quickDemoBtn.addEventListener("click", enterApp);
 
 reopenOnboardingBtn.addEventListener("click", () => {
+  clearPlaygroundTimer();
   appShell.classList.add("hidden");
   onboardingView.classList.remove("hidden");
 });
 
 navButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
+    clearPlaygroundTimer();
     navButtons.forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const target = btn.dataset.view;

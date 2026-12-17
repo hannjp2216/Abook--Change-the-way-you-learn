@@ -287,6 +287,13 @@ const readinessScoreEl = document.getElementById("readiness-score");
 const readinessBarEl = document.getElementById("readiness-bar");
 const readinessSummaryEl = document.getElementById("readiness-summary");
 
+const rmAddForm = document.getElementById("rm-add-form");
+const rmNewSubject = document.getElementById("rm-new-subject");
+const rmNewTopic = document.getElementById("rm-new-topic");
+const rmNewPrereq = document.getElementById("rm-new-prereq");
+const rmNewUnlocks = document.getElementById("rm-new-unlocks");
+const rmNewStatus = document.getElementById("rm-new-status");
+
 const sameDayBanner = document.getElementById("same-day-banner");
 const sameDaySummary = document.getElementById("same-day-summary");
 const keepSettingsBtn = document.getElementById("keep-settings-btn");
@@ -956,19 +963,34 @@ function renderBackpack() {
 }
 
 function syncRoadmapSubjectsFilter() {
-  if (!rmSubjectSelect) return;
-  const currentVal = rmSubjectSelect.value || "*";
   const fromProfile = Array.isArray(state.profile?.subjects) ? state.profile.subjects : [];
   const fromNodes = (state.roadmapNodes || []).map((n) => n.subject).filter(Boolean);
   const subjects = [...new Set([...fromProfile, ...fromNodes])];
 
-  rmSubjectSelect.innerHTML =
-    `<option value="*">All subjects</option>` +
-    subjects.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+  if (rmSubjectSelect) {
+    const currentVal = rmSubjectSelect.value || "*";
+    rmSubjectSelect.innerHTML =
+      `<option value="*">All subjects</option>` +
+      subjects.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+    rmSubjectSelect.value = [...rmSubjectSelect.options].some((o) => o.value === currentVal)
+      ? currentVal
+      : "*";
+  }
 
-  rmSubjectSelect.value = [...rmSubjectSelect.options].some((o) => o.value === currentVal)
-    ? currentVal
-    : "*";
+  if (rmNewSubject) {
+    const currentNewSubj = rmNewSubject.value;
+    const activeFilter = rmSubjectSelect?.value;
+    rmNewSubject.innerHTML = subjects
+      .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+      .join("");
+    if (activeFilter && activeFilter !== "*" && subjects.includes(activeFilter)) {
+      rmNewSubject.value = activeFilter;
+    } else if (subjects.includes(currentNewSubj)) {
+      rmNewSubject.value = currentNewSubj;
+    } else if (subjects[0]) {
+      rmNewSubject.value = subjects[0];
+    }
+  }
 }
 
 function setRoadmapNodeStatus(nodeId, newStatus, customNote = null) {
@@ -1036,7 +1058,7 @@ function renderRoadmaps() {
     if (readinessScoreEl) readinessScoreEl.textContent = "—";
     if (readinessBarEl) readinessBarEl.style.width = "0%";
     if (readinessSummaryEl) readinessSummaryEl.textContent = "No roadmap nodes for this subject yet.";
-    roadmapNodesContainer.innerHTML = `<p class="muted">No topics tracked here yet.</p>`;
+    roadmapNodesContainer.innerHTML = `<p class="muted">No topics tracked here yet. Use the form above to add one.</p>`;
     return;
   }
 
@@ -1090,6 +1112,41 @@ function renderRoadmaps() {
 }
 
 rmSubjectSelect?.addEventListener("change", renderRoadmaps);
+
+rmAddForm?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const topic = (rmNewTopic?.value || "").trim();
+  if (!topic) return;
+
+  const subject = rmNewSubject?.value || state.profile.subjects[0] || "General Study";
+  const prereq = (rmNewPrereq?.value || "").trim() || "Foundational concepts";
+  const unlocks = (rmNewUnlocks?.value || "").trim() || "Next course module";
+  const status = rmNewStatus?.value || "yellow";
+
+  const defaultNote =
+    status === "green"
+      ? "Added as strong topic"
+      : status === "red"
+      ? "Added as prerequisite gap to reinforce"
+      : "Added for active review";
+
+  state.roadmapNodes.push({
+    id: `node_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    subject,
+    topic,
+    status,
+    prereq,
+    unlocks,
+    note: defaultNote
+  });
+
+  if (rmNewTopic) rmNewTopic.value = "";
+  if (rmNewPrereq) rmNewPrereq.value = "";
+  if (rmNewUnlocks) rmNewUnlocks.value = "";
+
+  savePersistedState();
+  renderRoadmaps();
+});
 
 function enterApp(options = {}) {
   const fromOnboarding = Boolean(options.fromOnboarding);

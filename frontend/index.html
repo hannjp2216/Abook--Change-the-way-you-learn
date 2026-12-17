@@ -255,7 +255,33 @@
           </div>
           <p id="readiness-summary" class="muted" style="margin-top:8px;"></p>
         </div>
-
+        <form id="rm-add-form" class="card" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:end;">
+          <label class="mini-field">
+            <span>Subject</span>
+            <select id="rm-new-subject"></select>
+          </label>
+          <label class="mini-field">
+            <span>Topic name</span>
+            <input id="rm-new-topic" type="text" placeholder="e.g., Laws of Thermodynamics" required />
+          </label>
+          <label class="mini-field">
+            <span>Prerequisite</span>
+            <input id="rm-new-prereq" type="text" placeholder="e.g., Heat & temperature basics" />
+          </label>
+          <label class="mini-field">
+            <span>Unlocks</span>
+            <input id="rm-new-unlocks" type="text" placeholder="e.g., Heat engines & entropy" />
+          </label>
+          <label class="mini-field">
+            <span>Initial status</span>
+            <select id="rm-new-status">
+              <option value="yellow">Review</option>
+              <option value="green">Strong</option>
+              <option value="red">Gap</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-small btn-primary">+ Add Node</button>
+        </form>
         <div id="roadmap-nodes" class="nodes-grid"></div>
       </section>
     </main>

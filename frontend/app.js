@@ -1,6 +1,12 @@
 const API_BASE_URL = "http://127.0.0.1:8000";
 const MOOD_OPTIONS = ["calm", "tired", "overwhelmed", "stressed", "excited", "vigorized"];
 
+const STATUS_WEIGHT = {
+  green: 100,
+  yellow: 55,
+  red: 15
+};
+
 function getLocalDateKey(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -12,7 +18,7 @@ function makeThreadId() {
   return `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function createNewThread(subject, moods = ["calm"], timeMode = "30-45 min") {
+function createNewThread(subject, moods = ["calm"], timeMode = "got-time") {
   return {
     id: makeThreadId(),
     title: "New session",
@@ -44,6 +50,7 @@ function savePersistedState() {
         timeMode: timeSelect?.value || state.profile.time,
         threadsBySubject: cleanedThreadsBySubject,
         activeThreadIdBySubject: state.activeThreadIdBySubject,
+        roadmapNodes: state.roadmapNodes,
         profile: state.profile
       })
     );
@@ -61,6 +68,9 @@ function loadPersistedState() {
     if (saved.threadsBySubject) state.threadsBySubject = saved.threadsBySubject;
     if (saved.activeThreadIdBySubject) {
       state.activeThreadIdBySubject = saved.activeThreadIdBySubject;
+    }
+    if (Array.isArray(saved.roadmapNodes) && saved.roadmapNodes.length) {
+      state.roadmapNodes = saved.roadmapNodes;
     }
     if (saved.lastSessionDate === getLocalDateKey()) {
       if (Array.isArray(saved.selectedMoods) && saved.selectedMoods.length) {
@@ -84,7 +94,7 @@ function buildInitialThreadsBySubject() {
         subject: "Calculus",
         createdDate: getLocalDateKey(),
         moods: ["calm"],
-        timeMode: "30-45 min",
+        timeMode: "got-time",
         messages: [
           {
             role: "user",
@@ -100,7 +110,7 @@ function buildInitialThreadsBySubject() {
         subject: "Physics",
         createdDate: getLocalDateKey(),
         moods: ["calm"],
-        timeMode: "30-45 min",
+        timeMode: "got-time",
         messages: [
           {
             role: "user",
@@ -116,7 +126,7 @@ function buildInitialThreadsBySubject() {
         subject: "Linear Algebra",
         createdDate: getLocalDateKey(),
         moods: ["calm"],
-        timeMode: "30-45 min",
+        timeMode: "got-time",
         messages: [
           {
             role: "user",
@@ -133,7 +143,7 @@ const state = {
     level: "university",
     usage: "main",
     habit: "struggle",
-    time: "30-45 min",
+    time: "got-time",
     subjects: ["Calculus", "Physics", "Linear Algebra"]
   },
   selectedMoods: ["calm"],
@@ -145,9 +155,51 @@ const state = {
     "Linear Algebra": "seed_lin_1"
   },
   roadmapNodes: [
-    { topic: "Algebra & Functions", status: "green", note: "Solid foundation" },
-    { topic: "Integration Techniques", status: "yellow", note: "Check sign rules in parts" },
-    { topic: "Differential Equations", status: "red", note: "Needs prerequisite reinforcement" }
+    {
+      id: "alg-func",
+      subject: "Calculus",
+      topic: "Algebra & Functions",
+      status: "green",
+      prereq: "Basic arithmetic & equations",
+      unlocks: "Limits, Derivatives & Integration",
+      note: "Solid foundation"
+    },
+    {
+      id: "int-tech",
+      subject: "Calculus",
+      topic: "Integration Techniques",
+      status: "yellow",
+      prereq: "Antiderivatives & chain rule",
+      unlocks: "Differential Equations & Series",
+      note: "Check sign rules in integration by parts"
+    },
+    {
+      id: "diff-eq",
+      subject: "Calculus",
+      topic: "Differential Equations",
+      status: "red",
+      prereq: "Integration Techniques & ODE setup",
+      unlocks: "Control Systems & Modeling",
+      note: "Needs prerequisite reinforcement"
+    },
+    {
+      id: "force-acc",
+      subject: "Physics",
+      topic: "Net Force vs. Acceleration",
+      status: "yellow",
+      prereq: "Vectors & kinematics",
+      unlocks: "Work, Energy & Dynamics",
+      note: "Review free-body diagrams under stress"
+    },
+    {
+      id: "lin-indep",
+      subject: "Linear Algebra",
+      topic: "Linear Independence & Span",
+      status: "green",
+      prereq: "Vector operations & systems",
+      unlocks: "Basis, Rank & Eigenvalues",
+      note: "Good geometric intuition"
+    }
   ]
 };
 
@@ -230,6 +282,10 @@ const pgStage = document.getElementById("pg-stage");
 
 const backpackGroups = document.getElementById("backpack-groups");
 const roadmapNodesContainer = document.getElementById("roadmap-nodes");
+const rmSubjectSelect = document.getElementById("rm-subject-select");
+const readinessScoreEl = document.getElementById("readiness-score");
+const readinessBarEl = document.getElementById("readiness-bar");
+const readinessSummaryEl = document.getElementById("readiness-summary");
 
 const sameDayBanner = document.getElementById("same-day-banner");
 const sameDaySummary = document.getElementById("same-day-summary");
@@ -484,15 +540,37 @@ document.addEventListener("click", (e) => {
   }
 });
 
-function syncSubjectsUI() {
+function syncSubjectsUI(options = {}) {
   const subjects = state.profile.subjects;
+
+  if (options.pruneRemovedSubjects) {
+    const nextThreads = {};
+    const nextActive = {};
+    subjects.forEach((s) => {
+      nextThreads[s] = state.threadsBySubject[s] ? [...state.threadsBySubject[s]] : [];
+      if (state.activeThreadIdBySubject[s]) {
+        nextActive[s] = state.activeThreadIdBySubject[s];
+      }
+    });
+    state.threadsBySubject = nextThreads;
+    state.activeThreadIdBySubject = nextActive;
+  }
+
   subjects.forEach((s) => {
     ensureActiveThread(s);
   });
 
-  const optionsHtml = subjects.map((s) => `<option value="${s}">${s}</option>`).join("");
+  const prevFolder = folderSelect.value;
+  const prevPgSubj = pgSubjectSelect.value;
+
+  const optionsHtml = subjects
+    .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+    .join("");
   folderSelect.innerHTML = optionsHtml;
   pgSubjectSelect.innerHTML = optionsHtml;
+
+  folderSelect.value = subjects.includes(prevFolder) ? prevFolder : subjects[0];
+  pgSubjectSelect.value = subjects.includes(prevPgSubj) ? prevPgSubj : subjects[0];
 
   document.getElementById("profile-pill").textContent =
     `${state.profile.level} · ${state.profile.time}`;
@@ -532,10 +610,17 @@ function renderChat() {
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
+function syncPlaygroundTabAria() {
+  const isLight = state.playgroundMode === "light";
+  tabLight?.classList.toggle("active", isLight);
+  tabLight?.setAttribute("aria-selected", String(isLight));
+  tabExam?.classList.toggle("active", !isLight);
+  tabExam?.setAttribute("aria-selected", String(!isLight));
+}
+
 function renderPlayground(resetStage = true) {
   clearPlaygroundTimer();
-  tabLight.classList.toggle("active", state.playgroundMode === "light");
-  tabExam.classList.toggle("active", state.playgroundMode === "exam");
+  syncPlaygroundTabAria();
 
   if (resetStage) {
     pgStage.innerHTML = `<p class="muted">Select a ${escapeHtml(state.playgroundMode)} activity above to begin.</p>`;
@@ -774,6 +859,7 @@ function renderPlayground(resetStage = true) {
             feedbackEl.innerHTML = `<strong>Mus:</strong> ${formatTutorHtml(replyData.reply || "")}`;
             renderMathSafely(feedbackEl);
           }
+          updateRoadmapFromActivity(subj, `${questionLabel} ${attemptText}`);
         } catch {
           if (feedbackEl) {
             feedbackEl.textContent = "Could not reach Mus right now—try again in a moment.";
@@ -828,7 +914,7 @@ function renderBackpack() {
     .map(([subject, threads]) => {
       const activeId = state.activeThreadIdBySubject[subject];
       const visibleThreads = (threads || []).filter(
-        (t) => t.messages.length > 0 || t.id === activeId
+        (t) => Array.isArray(t.messages) && t.messages.length > 0
       );
       const listHtml = visibleThreads.length
         ? `<ul class="backpack-list">${visibleThreads
@@ -869,30 +955,155 @@ function renderBackpack() {
   });
 }
 
+function syncRoadmapSubjectsFilter() {
+  if (!rmSubjectSelect) return;
+  const currentVal = rmSubjectSelect.value || "*";
+  const fromProfile = Array.isArray(state.profile?.subjects) ? state.profile.subjects : [];
+  const fromNodes = (state.roadmapNodes || []).map((n) => n.subject).filter(Boolean);
+  const subjects = [...new Set([...fromProfile, ...fromNodes])];
+
+  rmSubjectSelect.innerHTML =
+    `<option value="*">All subjects</option>` +
+    subjects.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+
+  rmSubjectSelect.value = [...rmSubjectSelect.options].some((o) => o.value === currentVal)
+    ? currentVal
+    : "*";
+}
+
+function setRoadmapNodeStatus(nodeId, newStatus, customNote = null) {
+  const node = (state.roadmapNodes || []).find((n) => n.id === nodeId);
+  if (!node) return;
+  node.status = newStatus;
+  if (customNote) {
+    node.note = customNote;
+  } else if (newStatus === "green") {
+    node.note = "Marked strong—ready to build on this topic";
+  } else if (newStatus === "yellow") {
+    node.note = "Needs targeted review before moving deeper";
+  } else {
+    node.note = "Gap detected—reinforce prerequisites first";
+  }
+  savePersistedState();
+  renderRoadmaps();
+}
+
+function updateRoadmapFromActivity(subject, text) {
+  const lower = String(text || "").toLowerCase();
+  if (!lower.trim() || !Array.isArray(state.roadmapNodes)) return;
+
+  const matched = state.roadmapNodes.find((n) => {
+    const topicWords = n.topic
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4);
+    const sameSubj = !subject || n.subject.toLowerCase() === String(subject).toLowerCase();
+    return sameSubj && topicWords.some((w) => lower.includes(w));
+  });
+
+  if (!matched) return;
+
+  const signalsStuck =
+    lower.includes("stuck") ||
+    lower.includes("confused") ||
+    lower.includes("don't get") ||
+    lower.includes("dont get") ||
+    lower.includes("no entiendo") ||
+    lower.includes("atorado");
+
+  if (signalsStuck && matched.status === "green") {
+    matched.status = "yellow";
+    matched.note = "Flagged for review after a recent roadblock";
+  } else if (!signalsStuck && matched.status === "red") {
+    matched.status = "yellow";
+    matched.note = "Moved from Gap to Review after a new practice attempt";
+  } else {
+    matched.note = `Practiced recently in ${matched.subject}`;
+  }
+  savePersistedState();
+}
+
 function renderRoadmaps() {
-  roadmapNodesContainer.innerHTML = state.roadmapNodes
+  if (!roadmapNodesContainer) return;
+  syncRoadmapSubjectsFilter();
+
+  const selectedSubj = rmSubjectSelect?.value || "*";
+  const visibleNodes = (state.roadmapNodes || []).filter(
+    (n) => selectedSubj === "*" || n.subject === selectedSubj
+  );
+
+  if (!visibleNodes.length) {
+    if (readinessScoreEl) readinessScoreEl.textContent = "—";
+    if (readinessBarEl) readinessBarEl.style.width = "0%";
+    if (readinessSummaryEl) readinessSummaryEl.textContent = "No roadmap nodes for this subject yet.";
+    roadmapNodesContainer.innerHTML = `<p class="muted">No topics tracked here yet.</p>`;
+    return;
+  }
+
+  const totalWeight = visibleNodes.reduce(
+    (acc, n) => acc + (STATUS_WEIGHT[n.status] ?? 50),
+    0
+  );
+  const pct = Math.round(totalWeight / visibleNodes.length);
+  const greenCount = visibleNodes.filter((n) => n.status === "green").length;
+  const yellowCount = visibleNodes.filter((n) => n.status === "yellow").length;
+  const redCount = visibleNodes.filter((n) => n.status === "red").length;
+
+  if (readinessScoreEl) readinessScoreEl.textContent = `${pct}%`;
+  if (readinessBarEl) readinessBarEl.style.width = `${pct}%`;
+  if (readinessSummaryEl) {
+    readinessSummaryEl.textContent = `${greenCount} Strong · ${yellowCount} Review · ${redCount} Gap (${
+      selectedSubj === "*" ? "all subjects" : selectedSubj
+    })`;
+  }
+
+  roadmapNodesContainer.innerHTML = visibleNodes
     .map((n) => {
       const label = n.status === "green" ? "Strong" : n.status === "yellow" ? "Review" : "Gap";
       return `
         <div class="card">
-          <span class="status-pill status-${n.status}">${label}</span>
-          <h3 style="margin-top:8px;">${n.topic}</h3>
-          <p>${n.note}</p>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span class="status-pill status-${n.status}">${label}</span>
+            <span class="muted">${escapeHtml(n.subject || "")}</span>
+          </div>
+          <h3 style="margin-top:8px;">${escapeHtml(n.topic)}</h3>
+          <p>${escapeHtml(n.note)}</p>
+          <div class="roadmap-meta">
+            <span><strong>Prereq:</strong> ${escapeHtml(n.prereq || "Core basics")}</span>
+            <span><strong>Unlocks:</strong> ${escapeHtml(n.unlocks || "Next unit")}</span>
+          </div>
+          <div class="roadmap-actions">
+            <button type="button" class="status-btn ${n.status === "green" ? "active-status" : ""}" data-rm-id="${escapeHtml(n.id)}" data-rm-status="green">Strong</button>
+            <button type="button" class="status-btn ${n.status === "yellow" ? "active-status" : ""}" data-rm-id="${escapeHtml(n.id)}" data-rm-status="yellow">Review</button>
+            <button type="button" class="status-btn ${n.status === "red" ? "active-status" : ""}" data-rm-id="${escapeHtml(n.id)}" data-rm-status="red">Gap</button>
+          </div>
         </div>
       `;
     })
     .join("");
+
+  roadmapNodesContainer.querySelectorAll("[data-rm-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setRoadmapNodeStatus(btn.dataset.rmId, btn.dataset.rmStatus);
+    });
+  });
 }
 
-function enterApp() {
-  loadPersistedState();
-  syncSubjectsUI();
+rmSubjectSelect?.addEventListener("change", renderRoadmaps);
+
+function enterApp(options = {}) {
+  const fromOnboarding = Boolean(options.fromOnboarding);
+  if (!fromOnboarding) {
+    loadPersistedState();
+  }
+  syncSubjectsUI({ pruneRemovedSubjects: fromOnboarding });
   renderMoodDropdown();
   setSettingsBarExpanded(true);
   renderChat();
   renderPlayground(true);
   renderBackpack();
   renderRoadmaps();
+  savePersistedState();
   onboardingView.classList.add("hidden");
   appShell.classList.remove("hidden");
 }
@@ -911,10 +1122,10 @@ onboardingForm.addEventListener("submit", (e) => {
     time: document.getElementById("onb-time").value,
     subjects: parsed
   };
-  enterApp();
+  enterApp({ fromOnboarding: true });
 });
 
-quickDemoBtn.addEventListener("click", enterApp);
+quickDemoBtn.addEventListener("click", () => enterApp({ fromOnboarding: false }));
 
 reopenOnboardingBtn.addEventListener("click", () => {
   clearPlaygroundTimer();
@@ -930,10 +1141,15 @@ navButtons.forEach((btn) => {
     const target = btn.dataset.view;
     views.forEach((v) => v.classList.toggle("active", v.id === target));
     if (target === "backpack-view") renderBackpack();
+    if (target === "roadmaps-view") renderRoadmaps();
   });
 });
 
-folderSelect.addEventListener("change", renderChat);
+folderSelect.addEventListener("change", () => {
+  renderChat();
+  savePersistedState();
+});
+
 timeSelect.addEventListener("change", () => {
   appendSessionChangeNote(`Time: ${timeSelect.value}`);
   savePersistedState();
@@ -980,6 +1196,7 @@ chatForm.addEventListener("submit", async (e) => {
   thread.moods = [...state.selectedMoods];
   thread.timeMode = timeSelect.value;
   thread.messages.push({ role: "user", text: entry });
+  updateRoadmapFromActivity(subj, text);
 
   const userDiv = document.createElement("div");
   userDiv.className = "msg user";

@@ -115,14 +115,14 @@
       </div>
 
       <nav class="nav-list" aria-label="Main navigation">
-        <button class="nav-btn active" data-view="chat-view">Starting Page</button>
-        <button class="nav-btn" data-view="playground-view">Playground</button>
-        <button class="nav-btn" data-view="backpack-view">Backpack</button>
-        <button class="nav-btn" data-view="roadmaps-view">Roadmaps</button>
+        <button type="button" class="nav-btn active" data-view="chat-view">Starting Page</button>
+        <button type="button" class="nav-btn" data-view="playground-view">Playground</button>
+        <button type="button" class="nav-btn" data-view="backpack-view">Backpack</button>
+        <button type="button" class="nav-btn" data-view="roadmaps-view">Roadmaps</button>
       </nav>
 
       <div class="sidebar-footer">
-        <button id="reopen-onboarding-btn" class="btn btn-small btn-ghost">Onboarding / Profile</button>
+        <button type="button" id="reopen-onboarding-btn" class="btn btn-small btn-ghost">Onboarding / Profile</button>
       </div>
     </aside>
 
@@ -130,13 +130,13 @@
 
       <!-- STARTING PAGE -->
       <section id="chat-view" class="view active">
-        <header class="view-header" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <header class="view-header">
           <div>
             <h2>Study Session</h2>
             <p class="muted">Mus guides your thinking step by step—no instant answer dumping.</p>
           </div>
-          <div class="header-actions" style="display:flex; gap:8px; align-items:center;">
-            <button type="button" id="toggle-settings-btn" class="btn btn-small">Change settings</button>
+          <div class="header-actions">
+            <button type="button" id="toggle-settings-btn" class="btn btn-small btn-ghost">Hide settings</button>
             <button type="button" id="new-chat-btn" class="btn btn-small btn-primary">+ New Chat</button>
           </div>
         </header>
@@ -171,9 +171,9 @@
             <span id="same-day-summary">Keep my settings active?</span>
             <div class="same-day-actions">
               <button type="button" id="keep-settings-btn" class="btn btn-small btn-primary">Keep settings</button>
-              <button type="button" id="change-subject-btn" class="btn btn-small">Change subject</button>
-              <button type="button" id="adjust-mood-time-btn" class="btn btn-small">Adjust mood/time</button>
-              <button type="button" id="change-all-btn" class="btn btn-small">Change all</button>
+              <button type="button" id="change-subject-btn" class="btn btn-small btn-ghost">Change subject</button>
+              <button type="button" id="adjust-mood-time-btn" class="btn btn-small btn-ghost">Adjust mood/time</button>
+              <button type="button" id="change-all-btn" class="btn btn-small btn-ghost">Change all</button>
             </div>
           </div>
           <div id="inline-quick-picker" class="inline-quick-picker hidden"></div>
@@ -196,7 +196,7 @@
           <button type="submit" class="btn btn-primary">Send</button>
         </form>
       </section>
-     
+
       <!-- PLAYGROUND -->
       <section id="playground-view" class="view">
         <header class="view-header">
@@ -211,8 +211,8 @@
         </header>
 
         <div class="mode-toggle" role="tablist">
-          <button id="tab-light" class="mode-tab active" data-pg-mode="light">Light Mode</button>
-          <button id="tab-exam" class="mode-tab" data-pg-mode="exam">Exam Mode</button>
+          <button type="button" id="tab-light" class="mode-tab active" role="tab" aria-selected="true" data-pg-mode="light">Light Mode</button>
+          <button type="button" id="tab-exam" class="mode-tab" role="tab" aria-selected="false" data-pg-mode="exam">Exam Mode</button>
         </div>
 
         <div id="pg-options" class="cards-grid"></div>
@@ -230,23 +230,30 @@
         <div id="backpack-groups" class="backpack-grid"></div>
       </section>
 
-      <!-- ROADMAPS -->
+      <!-- ROADMAPS (SKILL THERMOMETER + PREREQUISITE NODES) -->
       <section id="roadmaps-view" class="view">
         <header class="view-header">
           <div>
             <h2>Roadmaps &amp; Skill Thermometer</h2>
-            <p class="muted">Prerequisite readiness and weak-spot signals from your sessions.</p>
+            <p class="muted">Prerequisite readiness, future unlocks, and live signals from your study sessions.</p>
           </div>
+          <label class="mini-field">
+            <span>Subject filter</span>
+            <select id="rm-subject-select">
+              <option value="*">All subjects</option>
+            </select>
+          </label>
         </header>
 
         <div class="thermometer-card">
           <div class="thermometer-top">
             <strong>Overall Readiness Thermometer</strong>
-            <span id="readiness-score">64%</span>
+            <span id="readiness-score">0%</span>
           </div>
           <div class="progress-track">
-            <div id="readiness-bar" class="progress-fill" style="width: 64%;"></div>
+            <div id="readiness-bar" class="progress-fill" style="width: 0%;"></div>
           </div>
+          <p id="readiness-summary" class="muted" style="margin-top:8px;"></p>
         </div>
 
         <div id="roadmap-nodes" class="nodes-grid"></div>

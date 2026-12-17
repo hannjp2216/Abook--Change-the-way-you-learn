@@ -508,6 +508,7 @@ input[type="text"]:focus {
   height: 100%;
   background: var(--sage-soft);
   border-right: 3px solid var(--ink-cocoa);
+  transition: width 0.25s ease;
 }
 
 .status-pill {
@@ -531,6 +532,48 @@ input[type="text"]:focus {
 .status-red {
   background: #fbe4ea;
   color: var(--bad);
+}
+
+.roadmap-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.roadmap-meta strong {
+  color: var(--text);
+}
+
+.roadmap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.status-btn {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.status-btn:hover {
+  background: var(--surface-soft);
+}
+
+.status-btn.active-status {
+  background: var(--ink-cocoa);
+  color: #ffffff;
+  border-color: var(--ink-cocoa);
 }
 
 /* BUTTONS */

@@ -1,5 +1,7 @@
 # Mus: your active learning companion
 
+![Logo](Mus.jpeg)
+
 An active learning companion designed to turn homework and AI assistance into genuine comprehension rather than passive answer-copying.
 
 **Project developed for the Hack Rize 2026 track "AI in education"**
